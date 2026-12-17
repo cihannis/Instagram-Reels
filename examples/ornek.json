@@ -1,0 +1,27 @@
+{
+  "voice": "Kore",
+  "style": "Enerjik, samimi ve akıcı bir Türkçe ile, bir sosyal medya içerik üreticisi gibi söyle",
+  "hook": "Bunu bilmiyordun!",
+  "pause": 0.35,
+  "words_per_caption": 4,
+  "highlight_color": "#FFD60A",
+  "scenes": [
+    {
+      "text": "Her gün sadece on dakika yürümek hayatını değiştirebilir.",
+      "background": "gradient:#0f172a,#7c3aed"
+    },
+    {
+      "text": "Araştırmalar, kısa yürüyüşlerin stresi azalttığını ve odaklanmayı artırdığını gösteriyor.",
+      "background": "gradient:#7c3aed,#db2777"
+    },
+    {
+      "text": "Üstelik yemekten sonra yürümek, kan şekerini dengelemeye yardımcı olur.",
+      "background": "gradient:#db2777,#f97316"
+    },
+    {
+      "text": "Bugün dene ve bu videoyu yürüyüş arkadaşına gönder!",
+      "style": "Heyecanlı ve davetkar bir tonla söyle",
+      "background": "gradient:#f97316,#0f172a"
+    }
+  ]
+}
