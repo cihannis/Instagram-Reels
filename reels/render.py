@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import wave
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -33,6 +34,7 @@ class Scene:
     setting: str | None = None  # ücretsiz çizgi film: meadow, forest, night, beach, city, space, room
     cast: list = field(default_factory=list)  # sahnedeki karakter adları
     props: list = field(default_factory=list)  # star, shooting_star, sparkles, hearts, rain, snow, confetti
+    transition: str | None = None  # sonraki sahneye geçiş: fade, circleopen, slideleft, wipeleft, none …
     audio: str = ""
     duration: float = 0.0
 
@@ -54,6 +56,9 @@ class Project:
     caption_position: str = "center"  # center | bottom
     highlight_color: str = "#FFD60A"
     tts_mode: str = "per_scene"  # per_scene | single (tüm video tek istek: ücretsiz kota dostu)
+    karaoke: bool = True  # altyazıda kelimeler söylendikçe renklenir
+    transition: str = "fade"
+    transition_duration: float = 0.35
     characters: dict = field(default_factory=dict)  # ad -> {voice, style, look}
     base_dir: Path = field(default_factory=Path.cwd)
     dry_run: bool = False
@@ -100,25 +105,28 @@ def _gradient_png(spec: str, out: str) -> str:
     return out
 
 
-def _scene_clip(proj: Project, scene: Scene, idx: int, work: Path) -> str:
+def _scene_clip(proj: Project, scene: Scene, idx: int, work: Path, extra: float = 0.0) -> str:
     out = str(work / f"scene_{idx:03d}.mp4")
     bg = scene.background.strip()
-    frames = max(1, round(scene.duration * FPS))
+    frames = max(1, round((scene.duration + extra) * FPS))
     enc = ["-r", str(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "20",
            "-pix_fmt", "yuv420p", "-an", out]
 
     if scene.setting or scene.cast:
         cast = []
-        for name in scene.cast:
-            c = proj.characters.get(name, {})
-            kind = c.get("kind", "blob")
-            cast.append({"name": name, "kind": kind,
-                         "color": c.get("color", cartoon.DEFAULT_COLORS.get(kind, "#22C55E")),
-                         "accessory": c.get("accessory", "")})
+        for entry in scene.cast:
+            entry = {"name": entry} if isinstance(entry, str) else dict(entry)
+            c = proj.characters.get(entry["name"], {})
+            kind = entry.get("kind") or c.get("kind", "blob")
+            cast.append({"name": entry["name"], "kind": kind,
+                         "color": entry.get("color") or c.get("color", cartoon.DEFAULT_COLORS.get(kind, "#22C55E")),
+                         "accessory": entry.get("accessory", c.get("accessory", "")),
+                         "mood": entry.get("mood") or c.get("mood"),
+                         "action": entry.get("action"), "pose": entry.get("pose")})
         return cartoon.render_scene(out, duration=scene.duration, audio=scene.audio,
                                     setting=scene.setting or "meadow", cast=cast,
                                     speaker=scene.speaker, props=scene.props, seed=idx * 7 + 1,
-                                    fake_audio=proj.dry_run)
+                                    fake_audio=proj.dry_run, extra=extra)
 
     if bg.startswith("#") or bg.startswith("gradient:"):
         png = _gradient_png(bg.removeprefix("gradient:"), str(work / f"bg_{idx:03d}.png"))
@@ -199,7 +207,8 @@ def build_ass(proj: Project, out: str) -> str:
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
         "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
         "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-        f"Style: Caption,{proj.font},{proj.font_size},&H00FFFFFF,{hi},&H00000000,&H80000000,"
+        f"Style: Caption,{proj.font},{proj.font_size},{hi if proj.karaoke else '&H00FFFFFF'},"
+        f"{'&H00FFFFFF' if proj.karaoke else hi},&H00000000,&H80000000,"
         f"-1,0,0,0,100,100,0,0,1,6,3,{align},90,90,{margin_v},1",
         f"Style: Hook,{proj.font},64,&H00000000,&H00000000,{_ass_color(proj.highlight_color)},"
         "&H00000000,-1,0,0,0,100,100,0,0,3,18,0,8,80,80,300,1",
@@ -218,7 +227,13 @@ def build_ass(proj: Project, out: str) -> str:
         ct = t
         for c in chunks:
             d = speech * (len(c) + 3) / total
-            lines.append(f"Dialogue: 0,{_ts(ct)},{_ts(ct + d)},Caption,,0,0,0,,{pop}{_esc(c)}")
+            if proj.karaoke:
+                words = c.split()
+                wtotal = sum(len(w) + 1 for w in words)
+                body = " ".join(f"{{\\kf{max(1, int(d * 100 * (len(w) + 1) / wtotal))}}}{_esc(w)}" for w in words)
+            else:
+                body = _esc(c)
+            lines.append(f"Dialogue: 0,{_ts(ct)},{_ts(ct + d)},Caption,,0,0,0,,{pop}{body}")
             ct += d
         t += sc.duration
     Path(out).write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -327,15 +342,14 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
     for sc in proj.scenes:
         sc.duration = tts.wav_duration(sc.audio) + proj.pause
 
-    # 2) Sahne videoları
-    clips = []
-    for i, sc in enumerate(proj.scenes):
-        log(f"Sahne {i + 1} işleniyor ({sc.duration:.1f}s)")
-        clips.append(_scene_clip(proj, sc, i, work_dir))
-    concat_list = work_dir / "clips.txt"
-    concat_list.write_text("".join(f"file '{Path(c).resolve()}'\n" for c in clips))
-    joined = str(work_dir / "joined.mp4")
-    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list), "-c", "copy", joined])
+    # 2) Sahne videoları (paralel); geçiş için her sahne (sonuncusu hariç) biraz uzun çizilir
+    T = proj.transition_duration
+    trans = [(sc.transition or proj.transition) for sc in proj.scenes]
+    extras = [T if (i < len(proj.scenes) - 1 and trans[i] != "none") else 0.0 for i in range(len(proj.scenes))]
+    log(f"{len(proj.scenes)} sahne çiziliyor…")
+    with ProcessPoolExecutor(max_workers=max(1, min(len(proj.scenes), os.cpu_count() or 2))) as ex:
+        futs = [ex.submit(_scene_clip, proj, sc, i, work_dir, extras[i]) for i, sc in enumerate(proj.scenes)]
+        clips = [f.result() for f in futs]
 
     # 3) Ses + altyazı + müzik
     narration = _concat_audio(proj, str(work_dir / "narration.wav"))
@@ -343,15 +357,30 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
     total = sum(s.duration for s in proj.scenes)
     sub_filter = f"subtitles=filename='{ass}':fontsdir='{proj.resolve(proj.fonts_dir)}'"
 
-    cmd = ["ffmpeg", "-y", "-i", joined, "-i", narration]
+    cmd = ["ffmpeg", "-y"]
+    for c in clips:
+        cmd += ["-i", c]
+    na = len(clips)
+    cmd += ["-i", narration]
+    vparts, prev, offset = [], "[0:v]", 0.0
+    for i in range(1, len(clips)):
+        offset += proj.scenes[i - 1].duration
+        lab = f"[x{i}]"
+        if extras[i - 1] > 0:
+            vparts.append(f"{prev}[{i}:v]xfade=transition={trans[i - 1]}:duration={T}:offset={offset:.3f}{lab}")
+        else:
+            vparts.append(f"{prev}[{i}:v]concat=n=2:v=1:a=0{lab}")
+        prev = lab
+    vchain = (";".join(vparts) + ";") if vparts else ""
+    vfilter = f"{vchain}{prev}{sub_filter},fade=t=in:st=0:d=0.25,fade=t=out:st={max(0, total - 0.4):.2f}:d=0.4[v]"
     if proj.music:
         cmd += ["-stream_loop", "-1", "-i", proj.resolve(proj.music)]
         fade = max(0.0, total - 1.5)
-        afilter = (f"[2:a]volume={proj.music_volume},afade=t=out:st={fade:.2f}:d=1.5[m];"
-                   f"[1:a][m]amix=inputs=2:duration=first:normalize=0[a]")
+        afilter = (f"[{na + 1}:a]volume={proj.music_volume},afade=t=out:st={fade:.2f}:d=1.5[m];"
+                   f"[{na}:a][m]amix=inputs=2:duration=first:normalize=0[a]")
     else:
-        afilter = "[1:a]anull[a]"
-    cmd += ["-filter_complex", f"[0:v]{sub_filter}[v];{afilter}",
+        afilter = f"[{na}:a]anull[a]"
+    cmd += ["-filter_complex", f"{vfilter};{afilter}",
             "-map", "[v]", "-map", "[a]", "-t", f"{total:.3f}",
             "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
             "-profile:v", "high", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",

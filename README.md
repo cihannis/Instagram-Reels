@@ -67,12 +67,20 @@ python -m reels make examples/cizgi_film.json -o output/cizgi_film.mp4
 | Alan | Açıklama |
 |---|---|
 | `characters` | `{"Ad": {"kind": "fox", "color": "#F97316", "accessory": "scarf", "voice": "Puck", "style": "..."}}` |
-| `kind` | `fox`, `cat`, `bear`, `rabbit`, `owl`, `blob` |
-| `accessory` | `scarf`, `bowtie`, `glasses`, `hat`, `bow` |
+| `kind` | `fox`, `cat`, `dog`, `bear`, `rabbit`, `owl`, `penguin`, `frog`, `blob` |
+| `accessory` | `scarf`, `bowtie`, `glasses`, `hat`, `bow`, `crown` |
 | sahne `setting` | `meadow`, `forest`, `night`, `beach`, `city`, `space`, `room` |
-| sahne `cast` | Sahnede görünen karakterler (en fazla 3 önerilir) |
-| sahne `speaker` | Repliği söyleyen karakter: onun sesi kullanılır, ağzı oynar. Anlatıcı sahnede olmayabilir |
-| sahne `props` | `star`, `shooting_star`, `sparkles`, `hearts`, `rain`, `snow`, `confetti` |
+| sahne `cast` | Sahnedeki karakterler: `"Pıtırcık"` ya da `{"name": "Pıtırcık", "mood": "...", "action": "...", "pose": "..."}` |
+| `mood` | `happy`, `neutral`, `excited`, `surprised`, `sad`, `angry`, `sleepy` (boşsa konuşan mutlu) |
+| `action` | `idle`, `jump`, `walk_in`, `walk_out`, `dance`, `shiver` |
+| `pose` | `idle` (konuşurken el jestleri), `wave`, `cheer`, `point` |
+| sahne `speaker` | Repliği söyleyen karakter: onun sesi kullanılır, ağzı oynar, diğerleri ona bakar |
+| sahne `props` | `star`, `shooting_star`, `sparkles`, `hearts`, `rain`, `snow`, `confetti`, `zzz`, `music_notes` |
+| sahne `transition` | Sonraki sahneye geçiş: `fade`, `circleopen`, `slideleft`, `wipeleft`, `none` … (varsayılan `transition`) |
+| `karaoke` | `true`: altyazıda kelimeler söylendikçe renklenir |
+
+Otomatik olarak: bulutlar akar, yıldızlar ışıldar, gece/ormanda ateş böcekleri uçar, kamera
+konuşana doğru yavaşça yaklaşır, karakterler göz kırpar ve konuşurken el kol hareketi yapar.
 
 ### Ücretsiz kota için: `"tts_mode": "single"`
 

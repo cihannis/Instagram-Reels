@@ -26,7 +26,11 @@
       "text": "Bir zamanlar, yemyeşil bir ormanda Pıtırcık adında meraklı küçük bir tilki yaşardı.",
       "setting": "forest",
       "cast": [
-        "Pıtırcık"
+        {
+          "name": "Pıtırcık",
+          "action": "walk_in",
+          "mood": "happy"
+        }
       ],
       "props": [
         "sparkles"
@@ -37,20 +41,34 @@
       "text": "Aaa! Gökyüzünden bir yıldız düştü! Hemen bulmalıyım!",
       "setting": "night",
       "cast": [
-        "Pıtırcık"
+        {
+          "name": "Pıtırcık",
+          "mood": "surprised",
+          "pose": "point",
+          "action": "jump"
+        }
       ],
       "props": [
         "shooting_star"
-      ]
+      ],
+      "transition": "circleopen"
     },
     {
       "speaker": "Bilge",
       "text": "Pıtırcık ağaçların arasından koşa koşa, bilge baykuşun yanına gitti.",
       "setting": "night",
       "cast": [
-        "Pıtırcık",
-        "Bilge"
-      ]
+        {
+          "name": "Pıtırcık",
+          "action": "walk_in",
+          "mood": "excited"
+        },
+        {
+          "name": "Bilge",
+          "mood": "neutral"
+        }
+      ],
+      "props": []
     },
     {
       "speaker": "Bilge",
@@ -58,7 +76,13 @@
       "setting": "night",
       "cast": [
         "Pıtırcık",
-        "Bilge"
+        {
+          "name": "Bilge",
+          "mood": "happy"
+        }
+      ],
+      "props": [
+        "sparkles"
       ]
     },
     {
@@ -66,26 +90,44 @@
       "text": "Pıtırcık gözlerini kapadı ve küçük yıldız, avucunda parıl parıl parlamaya başladı.",
       "setting": "night",
       "cast": [
-        "Pıtırcık",
-        "Bilge"
+        {
+          "name": "Pıtırcık",
+          "mood": "sleepy"
+        },
+        {
+          "name": "Bilge",
+          "mood": "happy"
+        }
       ],
       "props": [
         "star",
         "sparkles"
-      ]
+      ],
+      "transition": "circleopen"
     },
     {
       "speaker": "Pıtırcık",
       "text": "Sen de bu akşam bir dilek tut! Yeni masallar için takipte kal!",
       "setting": "meadow",
       "cast": [
-        "Pıtırcık",
-        "Bilge"
+        {
+          "name": "Pıtırcık",
+          "pose": "wave",
+          "action": "dance",
+          "mood": "excited"
+        },
+        {
+          "name": "Bilge",
+          "pose": "cheer",
+          "mood": "excited"
+        }
       ],
       "props": [
-        "hearts"
+        "hearts",
+        "confetti"
       ]
     }
   ],
-  "tts_mode": "single"
+  "tts_mode": "single",
+  "transition": "fade"
 }

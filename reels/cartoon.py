@@ -1,8 +1,11 @@
 """Ücretsiz, tamamen yerel çizgi film animasyonu.
 
-Hiçbir görsel API'si kullanılmaz: arka planlar ve karakterler Pillow ile çizilir,
-konuşan karakterin ağzı seslendirmenin ses seviyesine göre oynar, karakterler
-göz kırpar ve hafifçe zıplar. Kareler doğrudan ffmpeg'e aktarılır.
+Hiçbir görsel API'si kullanılmaz: arka planlar ve karakterler Pillow ile çizilir.
+
+- Karakterler gölgeli/parlak hacimli çizilir, 7 duygu ifadesi vardır.
+- Konuşanın ağzı seslendirmenin ses seviyesine göre oynar, eller jest yapar.
+- Karakterler göz kırpar, konuşana bakar; zıplama, yürüme, dans gibi hareketler yapar.
+- Bulutlar akar, yıldızlar ışıldar, ateş böcekleri uçar; kamera konuşana yaklaşır.
 """
 from __future__ import annotations
 
@@ -13,21 +16,25 @@ import wave
 from functools import lru_cache
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 W, H, FPS = 1080, 1920, 30
-SS = 2  # kenar yumuşatma için süper örnekleme katsayısı
+SS = 2  # kenar yumuşatma için süper örnekleme
 GROUND_Y = 1330  # karakterlerin ayak hizası
+OL = (34, 28, 48)  # çizgi rengi
 
-KINDS = ("fox", "cat", "bear", "rabbit", "owl", "blob")
+KINDS = ("fox", "cat", "dog", "bear", "rabbit", "owl", "penguin", "frog", "blob")
 DEFAULT_COLORS = {
-    "fox": "#F97316", "cat": "#94A3B8", "bear": "#92400E",
-    "rabbit": "#F5F5F4", "owl": "#8B5E3C", "blob": "#22C55E",
+    "fox": "#F97316", "cat": "#94A3B8", "dog": "#D6A266", "bear": "#92400E", "rabbit": "#F5F5F4",
+    "owl": "#8B5E3C", "penguin": "#334155", "frog": "#4ADE80", "blob": "#22C55E",
 }
+MOODS = ("happy", "neutral", "excited", "surprised", "sad", "angry", "sleepy")
+ACTIONS = ("idle", "jump", "walk_in", "walk_out", "dance", "shiver")
+POSES = ("idle", "wave", "cheer", "point")
 SETTINGS = ("meadow", "forest", "night", "beach", "city", "space", "room")
 
 
-# ---------------- yardımcılar ----------------
+# =============== renk ve şekil yardımcıları ===============
 
 def _rgb(c) -> tuple[int, int, int]:
     if isinstance(c, (tuple, list)):
@@ -37,10 +44,90 @@ def _rgb(c) -> tuple[int, int, int]:
 
 
 def _shade(c, f: float) -> tuple[int, int, int]:
+    """f<1 koyulaştırır, f>1 açar."""
     r, g, b = _rgb(c)
     if f < 1:
         return int(r * f), int(g * f), int(b * f)
-    return tuple(int(v + (255 - v) * (f - 1)) for v in (r, g, b))  # type: ignore[return-value]
+    return tuple(min(255, int(v + (255 - v) * (f - 1))) for v in (r, g, b))  # type: ignore[return-value]
+
+
+def _lum(c) -> float:
+    r, g, b = _rgb(c)
+    return 0.299 * r + 0.587 * g + 0.114 * b
+
+
+def E(cx, cy, rx, ry):
+    return lambda d, f, o, w: d.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=f, outline=o, width=w)
+
+
+def Poly(pts):
+    return lambda d, f, o, w: d.polygon(pts, fill=f, outline=o, width=w)
+
+
+def RE(cx, cy, rx, ry, theta):
+    """Döndürülmüş elips (theta radyan)."""
+    ct, st = math.cos(theta), math.sin(theta)
+    pts = []
+    for k in range(48):
+        a = 2 * math.pi * k / 48
+        x, y = rx * math.cos(a), ry * math.sin(a)
+        pts.append((cx + x * ct - y * st, cy + x * st + y * ct))
+    return Poly(pts)
+
+
+def Multi(*shapes):
+    def f(d, fill, o, w):
+        for s in shapes:
+            s(d, fill, o, w)
+    f.union = True  # dış çizgi yalnızca birleşik şeklin kenarına çizilir
+    return f
+
+
+class Painter:
+    """Şekilleri hacimli (gölge + parlama + dış çizgi) çizen yardımcı."""
+
+    def __init__(self, img: Image.Image):
+        self.img = img
+
+    def part(self, shape, color, *, shade=0.34, rim=0.28, outline=OL, width=6 * SS, light=None):
+        w, h = self.img.size
+        m = Image.new("L", (w, h), 0)
+        shape(ImageDraw.Draw(m), 255, None, 0)
+        bb = m.getbbox()
+        if not bb:
+            return
+        union = getattr(shape, "union", False) and outline
+        pad = 4 + (width if union else 0)
+        x0, y0, x1, y1 = max(0, bb[0] - pad), max(0, bb[1] - pad), min(w, bb[2] + pad), min(h, bb[3] + pad)
+        m = m.crop((x0, y0, x1, y1))
+        size = m.size
+        layer = Image.new("RGBA", size, (0, 0, 0, 0))
+        col = _rgb(color)
+        layer.paste(col + (255,), (0, 0) + size, m)
+        bw, bh = bb[2] - bb[0], bb[3] - bb[1]
+        dx, dy = max(2, int(bw * 0.13)), max(2, int(bh * 0.15))
+        if shade:
+            sm = Image.new("L", size, 0)
+            sm.paste(m, (-dx, -dy))
+            sh = ImageChops.subtract(m, sm).filter(ImageFilter.GaussianBlur(max(1, dx * 0.45)))
+            sh = ImageChops.multiply(sh, m).point(lambda v, s=shade: int(v * s))
+            layer.paste(_shade(col, 0.55) + (255,), (0, 0) + size, sh)
+        if rim:
+            rm = Image.new("L", size, 0)
+            rm.paste(m, (dx // 2, dy // 2))
+            hl = ImageChops.subtract(m, rm).filter(ImageFilter.GaussianBlur(max(1, dx * 0.3)))
+            hl = ImageChops.multiply(hl, m).point(lambda v, s=rim: int(v * s))
+            layer.paste((light or _shade(col, 1.7)) + (255,), (0, 0) + size, hl)
+        if union:
+            k = width | 1
+            edge = ImageChops.subtract(m.filter(ImageFilter.MaxFilter(k)), m.filter(ImageFilter.MinFilter(3)))
+            layer.paste(_rgb(outline) + (255,), (0, 0) + size, edge)
+        if self.img.mode == "RGBA":
+            self.img.alpha_composite(layer, (x0, y0))
+        else:
+            self.img.paste(layer, (x0, y0), layer)
+        if outline and not union:
+            shape(ImageDraw.Draw(self.img), None, outline, width)
 
 
 def _vgrad(img: Image.Image, top, bottom, y0: int = 0, y1: int | None = None) -> None:
@@ -52,258 +139,513 @@ def _vgrad(img: Image.Image, top, bottom, y0: int = 0, y1: int | None = None) ->
         d.line([(0, y), (img.width, y)], fill=tuple(int(a[k] + (b[k] - a[k]) * f) for k in range(3)))
 
 
-def _e(d: ImageDraw.ImageDraw, cx, cy, rx, ry, **kw) -> None:
-    d.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], **kw)
+@lru_cache(maxsize=32)
+def _glow(radius: int, color, strength: float = 1.0) -> Image.Image:
+    size = radius * 6  # bulanıklık kenara ulaşmasın diye geniş tuval
+    g = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(g).ellipse([radius * 2, radius * 2, radius * 4, radius * 4], fill=int(255 * strength))
+    g = g.filter(ImageFilter.GaussianBlur(radius * 0.8))
+    img = Image.new("RGBA", (size, size), _rgb(color) + (0,))
+    img.putalpha(g)
+    return img
 
 
-# ---------------- arka planlar ----------------
+# =============== arka planlar ===============
 
-def _cloud(d, x, y, s, col=(255, 255, 255)):
-    for dx, dy, r in ((0, 0, 60), (60, -25, 70), (125, 0, 58), (60, 20, 60)):
-        _e(d, x + dx * s, y + dy * s, r * s, r * s * 0.85, fill=col)
-
-
-def _tree(d, x, base, s, leaf, trunk=(120, 72, 40)):
-    d.rounded_rectangle([x - 28 * s, base - 260 * s, x + 28 * s, base], 14 * s, fill=trunk)
-    for dx, dy, r in ((0, -380, 150), (-95, -290, 115), (95, -290, 115), (0, -250, 120)):
-        _e(d, x + dx * s, base + dy * s, r * s, r * s, fill=leaf, outline=_shade(leaf, 0.7), width=int(8 * s))
+def _paste_glow(img: Image.Image, radius: int, color, strength: float, cx: float, cy: float,
+                scale: float = 2.0) -> None:
+    gl = _glow(radius, color, strength)
+    gl = gl.resize((int(gl.width * scale), int(gl.height * scale)))
+    img.paste(gl, (int(cx - gl.width / 2), int(cy - gl.height / 2)), gl)
 
 
-def _hills(d, w, y, col, amp, phase, outline=None):
-    pts = [(0, H * SS)]
-    for x in range(0, w + 40, 40):
-        pts.append((x, y + amp * math.sin(x / w * math.pi * 2 + phase)))
-    pts.append((w, H * SS))
-    d.polygon(pts, fill=col, outline=outline)
+def _tree(p: Painter, x, base, s, leaf, trunk=(120, 72, 40)):
+    p.part(lambda d, f, o, w: d.rounded_rectangle([x - 30 * s, base - 270 * s, x + 30 * s, base], 14 * s,
+                                                  fill=f, outline=o, width=w), trunk, width=5 * SS)
+    blobs = [(-95, -290, 115), (95, -290, 115), (0, -250, 120), (0, -390, 150)]
+    p.part(Multi(*[E(x + dx * s, base + dy * s, r * s, r * s) for dx, dy, r in blobs]), leaf,
+           outline=_shade(leaf, 0.6), width=5 * SS, shade=0.4)
+
+
+def _hills(w, y, amp, phase, h):
+    pts = [(0, h)] + [(x, y + amp * math.sin(x / w * math.pi * 2 + phase)) for x in range(0, w + 40, 40)] + [(w, h)]
+    return Poly(pts)
+
+
+def _bush(p: Painter, x, y, s, col):
+    p.part(Multi(E(x - 60 * s, y, 70 * s, 55 * s), E(x + 60 * s, y, 70 * s, 55 * s), E(x, y - 35 * s, 80 * s, 65 * s)),
+           col, outline=_shade(col, 0.6), width=4 * SS)
 
 
 @lru_cache(maxsize=16)
 def background(setting: str, seed: int = 0) -> Image.Image:
+    """Statik arka plan (bulut ve yıldız gibi hareketli katmanlar hariç)."""
     rnd = random.Random(seed)
     w, h = W * SS, H * SS
     img = Image.new("RGB", (w, h))
+    p = Painter(img)
     d = ImageDraw.Draw(img)
     g = GROUND_Y * SS
 
     if setting in ("meadow", "forest"):
-        _vgrad(img, "#7DD3FC", "#E0F2FE", 0, g)
-        _e(d, w * 0.8, h * 0.11, 150, 150, fill="#FDE047")
-        _e(d, w * 0.8, h * 0.11, 190, 190, outline="#FEF08A", width=14)
-        for _ in range(3):
-            _cloud(d, rnd.uniform(0, w * 0.7), rnd.uniform(h * 0.06, h * 0.3), rnd.uniform(1.2, 2))
-        _hills(d, w, g - 260, "#86EFAC", 90, rnd.uniform(0, 6))
+        _vgrad(img, "#60C5F8", "#E0F2FE", 0, g)
+        _paste_glow(img, 260, "#FEF9C3", 0.9, w * 0.8, h * 0.11)
+        p.part(E(w * 0.8, h * 0.11, 150, 150), "#FDE047", outline=None, rim=0.5)
+        p.part(_hills(w, g - 300, 110, rnd.uniform(0, 6), h), "#A7E8B8", outline=None, shade=0.2)
+        p.part(_hills(w, g - 180, 70, rnd.uniform(0, 6), h), "#86EFAC", outline=None, shade=0.25)
         if setting == "forest":
-            for x in (w * 0.08, w * 0.92, w * 0.3, w * 0.7):
-                _tree(d, x, g - 140, rnd.uniform(1.7, 2.3), "#16A34A")
+            for x in (w * 0.07, w * 0.93, w * 0.3, w * 0.7):
+                _tree(p, x, g - 120, rnd.uniform(1.8, 2.3), "#22A04A")
         else:
-            for _ in range(2):
-                _tree(d, rnd.choice((w * 0.1, w * 0.9)), g - 160, 1.6, "#22C55E")
-        _hills(d, w, g - 40, "#4ADE80", 30, rnd.uniform(0, 6))
-        for _ in range(60):  # çiçekler
-            x, y = rnd.uniform(0, w), rnd.uniform(g + 60, h)
-            col = rnd.choice(["#F472B6", "#FDE047", "#FFFFFF", "#A78BFA"])
+            _tree(p, w * 0.1, g - 150, 1.6, "#2BB35A")
+            _tree(p, w * 0.92, g - 170, 1.4, "#2BB35A")
+        p.part(_hills(w, g - 40, 30, rnd.uniform(0, 6), h), "#4ADE80", outline=None, shade=0.25)
+        _bush(p, w * 0.18, g + 10, 1.6, "#16A34A")
+        _bush(p, w * 0.85, g + 30, 1.4, "#16A34A")
+        for _ in range(70):  # çiçekler
+            x, y = rnd.uniform(0, w), rnd.uniform(g + 120, h)
+            col = rnd.choice(["#F472B6", "#FDE047", "#FFFFFF", "#A78BFA", "#FB7185"])
             for a in range(5):
-                _e(d, x + 18 * math.cos(a * 1.26), y + 18 * math.sin(a * 1.26), 13, 13, fill=col)
-            _e(d, x, y, 10, 10, fill="#F59E0B")
+                d.ellipse([x + 18 * math.cos(a * 1.26) - 13, y + 18 * math.sin(a * 1.26) - 13,
+                           x + 18 * math.cos(a * 1.26) + 13, y + 18 * math.sin(a * 1.26) + 13], fill=col)
+            d.ellipse([x - 10, y - 10, x + 10, y + 10], fill="#F59E0B")
+        for _ in range(140):  # çim tutamları
+            x, y = rnd.uniform(0, w), rnd.uniform(g + 40, h)
+            for k in (-1, 0, 1):
+                d.line([(x, y), (x + k * 14, y - 40)], fill="#22C55E", width=6)
 
     elif setting == "night":
         _vgrad(img, "#0B1026", "#3B2A6B", 0, g)
-        for _ in range(160):
-            x, y, r = rnd.uniform(0, w), rnd.uniform(0, g * 0.8), rnd.uniform(2, 6)
-            _e(d, x, y, r, r, fill=(255, 255, rnd.randint(200, 255)))
-        _e(d, w * 0.75, h * 0.12, 170, 170, fill="#FEF9C3")
-        _e(d, w * 0.75 + 70, h * 0.12 - 40, 160, 160, fill="#13183A")  # hilal
-        _hills(d, w, g - 220, "#1E3A5F", 80, rnd.uniform(0, 6))
-        for x in (w * 0.07, w * 0.93):
-            _tree(d, x, g - 120, 2.2, "#14532D", trunk=(70, 45, 30))
-        _hills(d, w, g - 30, "#166534", 25, rnd.uniform(0, 6))
+        mx, my = int(w * 0.75), int(h * 0.12)
+        _paste_glow(img, 300, "#FEF9C3", 0.5, mx, my)
+        p.part(E(mx, my, 170, 170), "#FEF9C3", outline=None, shade=0.15, rim=0.4)
+        for cx, cy, r in ((-50, -40, 30), (40, 50, 22), (60, -60, 16)):  # ay kraterleri
+            d.ellipse([mx + cx - r, my + cy - r, mx + cx + r, my + cy + r], fill="#EDE9C0")
+        p.part(_hills(w, g - 240, 90, rnd.uniform(0, 6), h), "#1E3A5F", outline=None, shade=0.2)
+        for x in (w * 0.06, w * 0.94):
+            _tree(p, x, g - 100, 2.2, "#14532D", trunk=(70, 45, 30))
+        p.part(_hills(w, g - 30, 25, rnd.uniform(0, 6), h), "#166534", outline=None, shade=0.25)
+        _bush(p, w * 0.2, g + 20, 1.5, "#14532D")
+        _bush(p, w * 0.82, g + 40, 1.3, "#14532D")
+        for _ in range(120):
+            x, y = rnd.uniform(0, w), rnd.uniform(g + 40, h)
+            for k in (-1, 0, 1):
+                d.line([(x, y), (x + k * 14, y - 40)], fill="#15803D", width=6)
 
     elif setting == "beach":
         _vgrad(img, "#38BDF8", "#BAE6FD", 0, int(g * 0.72))
-        _e(d, w * 0.2, h * 0.12, 140, 140, fill="#FDE047")
-        _cloud(d, w * 0.55, h * 0.1, 1.8)
+        _paste_glow(img, 200, "#FEF9C3", 0.8, w * 0.2, h * 0.12)
+        p.part(E(w * 0.2, h * 0.12, 140, 140), "#FDE047", outline=None, rim=0.5)
         _vgrad(img, "#0EA5E9", "#0369A1", int(g * 0.72), g - 60)
         for y in range(int(g * 0.74), g - 60, 70):
-            for x in range(0, w, 160):
+            for x in range(rnd.randint(-80, 0), w, 160):
                 d.arc([x, y, x + 120, y + 40], 200, 340, fill="#E0F2FE", width=8)
-        _hills(d, w, g - 60, "#FDE68A", 20, 1.0)
+        p.part(_hills(w, g - 60, 20, 1.0, h), "#FDE68A", outline=None, shade=0.2)
+        # palmiye
+        px, pb = w * 0.88, g - 20
+        p.part(Poly([(px - 40, pb), (px + 40, pb), (px - 60, pb - 900), (px - 110, pb - 900)]), "#A16207", width=8)
+        for ang in (-150, -110, -60, -20, 20):
+            a = math.radians(ang)
+            p.part(RE(px - 85 + math.cos(a) * 200, pb - 920 + math.sin(a) * 120, 230, 55, a), "#16A34A",
+                   outline=_shade("#16A34A", 0.6), width=6)
         for _ in range(25):
-            _e(d, rnd.uniform(0, w), rnd.uniform(g, h), 8, 6, fill="#F59E0B")
+            x, y = rnd.uniform(0, w), rnd.uniform(g, h)
+            d.ellipse([x - 8, y - 6, x + 8, y + 6], fill="#F59E0B")
+        p.part(RE(w * 0.2, g + 400, 90, 60, 0.3), "#F472B6", width=6)  # deniz kabuğu
 
     elif setting == "city":
         _vgrad(img, "#FDA4AF", "#FDE68A", 0, g)
         x = -40
+        while x < w:  # arka sıra (soluk)
+            bw, bh = rnd.randint(200, 320), rnd.randint(900, 1700)
+            d.rectangle([x, g - bh, x + bw, g], fill="#F9A8D4")
+            x += bw + 10
+        x = -40
         while x < w:
-            bw, bh = rnd.randint(220, 380), rnd.randint(600, 1500)
+            bw, bh = rnd.randint(220, 380), rnd.randint(600, 1400)
             col = rnd.choice(["#6366F1", "#8B5CF6", "#EC4899", "#0EA5E9", "#14B8A6"])
-            d.rounded_rectangle([x, g - bh, x + bw, g], 18, fill=col, outline=_shade(col, 0.7), width=8)
+            p.part(lambda dd, f, o, ww, x=x, bw=bw, bh=bh: dd.rounded_rectangle([x, g - bh, x + bw, g], 18, fill=f,
+                                                                               outline=o, width=ww),
+                   col, outline=_shade(col, 0.6), width=8, shade=0.3)
             for wy in range(g - bh + 50, g - 80, 110):
                 for wx in range(x + 35, x + bw - 60, 85):
                     d.rounded_rectangle([wx, wy, wx + 50, wy + 65], 8,
                                         fill="#FEF9C3" if rnd.random() < 0.6 else _shade(col, 0.75))
             x += bw + rnd.randint(10, 40)
         d.rectangle([0, g, w, h], fill="#9CA3AF")
+        d.rectangle([0, g, w, g + 40], fill="#6B7280")
         for x in range(0, w, 240):
-            d.rectangle([x, g + 160, x + 130, g + 185], fill="#F9FAFB")
+            d.rectangle([x, g + 200, x + 130, g + 225], fill="#F9FAFB")
 
     elif setting == "space":
         _vgrad(img, "#020617", "#312E81", 0, h)
-        for _ in range(260):
-            x, y, r = rnd.uniform(0, w), rnd.uniform(0, h), rnd.uniform(2, 7)
-            _e(d, x, y, r, r, fill="white")
-        _e(d, w * 0.25, h * 0.14, 190, 190, fill="#F472B6")
+        for _ in range(200):
+            x, y, r = rnd.uniform(0, w), rnd.uniform(0, h), rnd.uniform(2, 6)
+            d.ellipse([x - r, y - r, x + r, y + r], fill="white")
+        _paste_glow(img, 200, "#F472B6", 0.5, w * 0.25, h * 0.14)
+        p.part(E(w * 0.25, h * 0.14, 190, 190), "#F472B6", outline=None, shade=0.45, rim=0.4)
         d.arc([w * 0.25 - 330, h * 0.14 - 70, w * 0.25 + 330, h * 0.14 + 70], 160, 380, fill="#FBCFE8", width=22)
-        _e(d, w * 0.85, h * 0.3, 90, 90, fill="#FACC15")
-        _hills(d, w, g - 20, "#64748B", 40, 2.0)
-        for _ in range(12):
-            _e(d, rnd.uniform(0, w), rnd.uniform(g + 40, h), rnd.uniform(30, 70), 20, fill="#475569")
+        p.part(E(w * 0.85, h * 0.3, 90, 90), "#FACC15", outline=None, shade=0.45)
+        p.part(_hills(w, g - 20, 40, 2.0, h), "#64748B", outline=None, shade=0.3)
+        for _ in range(10):
+            cx, cy, r = rnd.uniform(0, w), rnd.uniform(g + 80, h), rnd.uniform(40, 80)
+            p.part(E(cx, cy, r, r * 0.35), "#475569", outline=None, shade=0.0, rim=0.35)
 
     else:  # room
         _vgrad(img, "#FEF3C7", "#FDE68A", 0, g)
         for x in range(0, w, 120):
             d.line([(x, 0), (x, g)], fill="#FCD34D", width=10)
-        d.rounded_rectangle([w * 0.3, h * 0.08, w * 0.7, h * 0.3], 20, fill="#7DD3FC", outline="#92400E", width=24)
+        p.part(lambda dd, f, o, ww: dd.rounded_rectangle([w * 0.3, h * 0.08, w * 0.7, h * 0.3], 20, fill=f,
+                                                         outline=o, width=ww), "#7DD3FC", outline="#92400E",
+               width=24, shade=0.15)
         d.line([(w * 0.5, h * 0.08), (w * 0.5, h * 0.3)], fill="#92400E", width=18)
         d.line([(w * 0.3, h * 0.19), (w * 0.7, h * 0.19)], fill="#92400E", width=18)
+        # raf ve kitaplar
+        d.rectangle([w * 0.05, h * 0.36, w * 0.3, h * 0.37], fill="#92400E")
+        bx = w * 0.06
+        for col in ("#EF4444", "#3B82F6", "#22C55E", "#A855F7", "#F59E0B"):
+            bh = rnd.randint(120, 170)
+            d.rectangle([bx, h * 0.36 - bh, bx + 40, h * 0.36], fill=col, outline=OL, width=4)
+            bx += 48
         d.rectangle([0, g - 40, w, h], fill="#B45309")
         for x in range(0, w, 260):
             d.line([(x, g - 40), (x, h)], fill="#92400E", width=8)
-        _e(d, w * 0.5, g + 330, 700, 160, fill="#F87171")
+        p.part(E(w * 0.5, g + 330, 700, 160), "#F87171", outline=None, shade=0.25)
 
     return img.resize((W, H), Image.LANCZOS)
 
 
-# ---------------- karakterler ----------------
+@lru_cache(maxsize=8)
+def _cloud_sprite(seed: int, tint=(255, 255, 255)) -> Image.Image:
+    rnd = random.Random(seed)
+    s = rnd.uniform(0.8, 1.3)
+    cw, ch = int(520 * s) * SS, int(260 * s) * SS
+    img = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    blobs = [(0.30, 0.62, 0.22), (0.52, 0.45, 0.28), (0.73, 0.62, 0.21), (0.5, 0.7, 0.25)]
+    shapes = [E(cw * x, ch * y, cw * r, cw * r * 0.75) for x, y, r in blobs]
+    Painter(img).part(Multi(*shapes), tint, outline=None, shade=0.18, rim=0.0)
+    return img.resize((cw // SS, ch // SS), Image.LANCZOS)
 
-CW, CH = 440, 560  # karakter kutusu (nihai piksel)
+
+@lru_cache(maxsize=4)
+def _vignette() -> Image.Image:
+    y, x = np.mgrid[0:H, 0:W]
+    r = np.sqrt(((x - W / 2) / (W * 0.62)) ** 2 + ((y - H * 0.48) / (H * 0.62)) ** 2)
+    a = np.clip((r - 0.62) / 0.55, 0, 1) * 105
+    return Image.fromarray(a.astype(np.uint8), "L")
+
+
+def _ambient(frame: Image.Image, setting: str, t: float, seed: int) -> None:
+    """Hareketli arka plan katmanları: bulutlar, ışıldayan yıldızlar, ateş böcekleri."""
+    rnd = random.Random(seed)
+    if setting in ("meadow", "forest", "beach", "city"):
+        for k in range(3):
+            spr = _cloud_sprite(seed * 10 + k)
+            span = W + spr.width
+            x = (rnd.uniform(0, span) + t * rnd.uniform(18, 35)) % span - spr.width
+            y = int(rnd.uniform(120, 620))
+            frame.paste(spr, (int(x), y), spr)
+    if setting in ("night", "space"):
+        d = ImageDraw.Draw(frame)
+        for k in range(28):
+            x, y, ph = rnd.uniform(0, W), rnd.uniform(0, GROUND_Y * 0.75), rnd.uniform(0, 6.28)
+            b = 0.5 + 0.5 * math.sin(t * rnd.uniform(2, 4) + ph)
+            r = 2 + 4 * b
+            c = int(180 + 75 * b)
+            d.ellipse([x - r, y - r, x + r, y + r], fill=(c, c, 255))
+            if b > 0.85:
+                d.line([(x - 12, y), (x + 12, y)], fill=(255, 255, 255), width=2)
+                d.line([(x, y - 12), (x, y + 12)], fill=(255, 255, 255), width=2)
+    if setting in ("night", "forest"):
+        gl = _glow(14, "#FDE68A", 1.0)
+        for k in range(12):
+            ax, ay = rnd.uniform(80, W - 80), rnd.uniform(GROUND_Y - 600, GROUND_Y + 150)
+            ph = rnd.uniform(0, 6.28)
+            x = ax + 60 * math.sin(t * 0.8 + ph)
+            y = ay + 40 * math.sin(t * 1.3 + ph * 2)
+            if math.sin(t * 3 + ph) > -0.3:
+                frame.paste(gl, (int(x - gl.width / 2), int(y - gl.height / 2)), gl)
+
+
+# =============== karakterler ===============
+
+CW, CH = 440, 620  # karakter kutusu (nihai piksel)
+OY = 60  # tasarım koordinatlarına üst boşluk
+
+FACE = {  # göz y'si, göz aralığı, göz boyu, ağız uzaklığı
+    "default": dict(ey=200, ex=62, eye=(40, 46), my=95),
+    "owl": dict(ey=200, ex=64, eye=(44, 46), my=95),
+    "penguin": dict(ey=205, ex=55, eye=(34, 40), my=90),
+    "frog": dict(ey=95, ex=72, eye=(40, 42), my=170),
+    "blob": dict(ey=290, ex=62, eye=(42, 48), my=95),
+}
+
+
+def _X(x):
+    return CW * SS / 2 + x * SS
+
+
+def _Y(y):
+    return (y + OY) * SS
+
+
+def _R(r):
+    return r * SS
+
+
+def _arm_shape(side: int, angle_deg: float, rx=30, ry=62, shoulder=(110, 380)):
+    a = math.radians(angle_deg)
+    dx, dy = side * math.sin(a), math.cos(a)
+    sx, sy = side * shoulder[0], shoulder[1]
+    cx, cy = sx + dx * 50, sy + dy * 50
+    hand = (sx + dx * 100, sy + dy * 100)
+    return RE(_X(cx), _Y(cy), _R(rx), _R(ry), -side * a), hand
 
 
 @lru_cache(maxsize=256)
-def character(kind: str, color: str, accessory: str, mouth: int, blink: bool) -> Image.Image:
-    """`mouth`: 0 kapalı (gülümseme) .. 3 sonuna kadar açık."""
-    s = SS
-    img = Image.new("RGBA", (CW * s, CH * s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
+def _body(kind: str, color: str, accessory: str, arms: tuple[int, int]) -> Image.Image:
+    img = Image.new("RGBA", (CW * SS, CH * SS), (0, 0, 0, 0))
+    p = Painter(img)
     base = _rgb(color)
-    dark, light = _shade(base, 0.55), _shade(base, 1.55)
-    ol = dict(outline=(30, 27, 40), width=7 * s)
-    cx = CW * s // 2
-    body_cy, head_cy = 400 * s, 215 * s
+    dark, light = _shade(base, 0.62), _shade(base, 1.55)
+    belly = {"penguin": (248, 250, 252), "frog": (220, 252, 200), "rabbit": (255, 228, 236)}.get(kind, light)
 
-    # kuyruk
+    # --- kuyruk ---
     if kind == "fox":
-        d.polygon([(cx + 90 * s, 440 * s), (cx + 215 * s, 330 * s), (cx + 200 * s, 470 * s)], fill=base, **ol)
-        d.polygon([(cx + 185 * s, 352 * s), (cx + 215 * s, 330 * s), (cx + 208 * s, 380 * s)], fill="white")
+        p.part(RE(_X(122), _Y(405), _R(44), _R(95), math.radians(-130)), base)
+        p.part(RE(_X(122 + 0.766 * 72), _Y(405 - 0.643 * 72), _R(28), _R(34), math.radians(-130)), (255, 255, 255))
     elif kind == "cat":
-        d.arc([cx + 60 * s, 250 * s, cx + 220 * s, 480 * s], 270, 90, fill=dark, width=26 * s)
+        p.part(RE(_X(150), _Y(360), _R(20), _R(105), math.radians(-160)), dark)
+    elif kind == "dog":
+        p.part(RE(_X(130), _Y(405), _R(20), _R(55), math.radians(-125)), base)
     elif kind == "rabbit":
-        _e(d, cx + 115 * s, 470 * s, 38 * s, 38 * s, fill="white", **ol)
+        p.part(E(_X(118), _Y(470), _R(40), _R(40)), (255, 255, 255))
 
-    # gövde
+    # --- ayaklar ---
+    foot = (245, 158, 11) if kind in ("owl", "penguin") else dark
+    for fx in (-60, 60):
+        p.part(E(_X(fx), _Y(525), _R(52), _R(28)), foot, shade=0.3)
+
+    # --- gövde ---
     if kind == "blob":
-        _e(d, cx, 340 * s, 170 * s, 200 * s, fill=base, **ol)
-        _e(d, cx - 60 * s, 250 * s, 40 * s, 25 * s, fill=light)
+        p.part(E(_X(0), _Y(340), _R(170), _R(200)), base, shade=0.38)
     else:
-        _e(d, cx, body_cy, 120 * s, 135 * s, fill=base, **ol)
-        _e(d, cx, body_cy + 25 * s, 75 * s, 95 * s, fill=light if kind != "rabbit" else (255, 228, 230))
-        for fx in (-60, 60):  # ayaklar
-            _e(d, cx + fx * s, 525 * s, 50 * s, 28 * s, fill=dark, **ol)
-        if kind == "owl":
-            for fx in (-1, 1):  # kanatlar
-                _e(d, cx + fx * 115 * s, 410 * s, 45 * s, 100 * s, fill=dark, **ol)
+        p.part(E(_X(0), _Y(400), _R(122), _R(138)), base)
+        if kind == "penguin":
+            p.part(E(_X(0), _Y(415), _R(92), _R(118)), belly, outline=None, shade=0.2)
         else:
-            for fx in (-1, 1):  # kollar
-                _e(d, cx + fx * 120 * s, 400 * s, 32 * s, 60 * s, fill=base, **ol)
+            p.part(E(_X(0), _Y(425), _R(76), _R(96)), belly, outline=None, shade=0.2)
 
-    # kulaklar
+    # --- kulaklar (kafanın arkası) ---
     if kind in ("fox", "cat"):
         for fx in (-1, 1):
-            p = [(cx + fx * 55 * s, 120 * s), (cx + fx * 150 * s, 30 * s), (cx + fx * 150 * s, 160 * s)]
-            d.polygon(p, fill=base, **ol)
-            d.polygon([(cx + fx * 85 * s, 125 * s), (cx + fx * 140 * s, 65 * s), (cx + fx * 140 * s, 145 * s)],
-                      fill=(255, 210, 220) if kind == "cat" else (40, 30, 30))
+            p.part(Poly([(_X(fx * 55), _Y(120)), (_X(fx * 152), _Y(25)), (_X(fx * 150), _Y(165))]), base)
+            inner = (255, 205, 215) if kind == "cat" else (60, 40, 40)
+            p.part(Poly([(_X(fx * 88), _Y(122)), (_X(fx * 140), _Y(62)), (_X(fx * 140), _Y(145))]), inner,
+                   outline=None, shade=0.2, rim=0)
     elif kind == "bear":
         for fx in (-1, 1):
-            _e(d, cx + fx * 115 * s, 105 * s, 52 * s, 52 * s, fill=base, **ol)
-            _e(d, cx + fx * 115 * s, 105 * s, 26 * s, 26 * s, fill=light)
+            p.part(E(_X(fx * 115), _Y(105), _R(54), _R(54)), base)
+            p.part(E(_X(fx * 115), _Y(105), _R(27), _R(27)), light, outline=None, shade=0.2)
     elif kind == "rabbit":
-        for fx, tilt in ((-1, -12), (1, 14)):
-            _e(d, cx + fx * 60 * s + tilt * s, 40 * s, 38 * s, 115 * s, fill=base, **ol)
-            _e(d, cx + fx * 60 * s + tilt * s, 45 * s, 18 * s, 85 * s, fill=(255, 200, 210))
+        for fx, tilt in ((-1, -10), (1, 14)):
+            p.part(RE(_X(fx * 62 + tilt), _Y(30), _R(40), _R(120), math.radians(tilt * 0.6)), base)
+            p.part(RE(_X(fx * 62 + tilt), _Y(38), _R(19), _R(88), math.radians(tilt * 0.6)), (255, 200, 212),
+                   outline=None, shade=0.15)
     elif kind == "owl":
         for fx in (-1, 1):
-            d.polygon([(cx + fx * 80 * s, 120 * s), (cx + fx * 150 * s, 55 * s), (cx + fx * 140 * s, 150 * s)],
-                      fill=dark, **ol)
+            p.part(Poly([(_X(fx * 80), _Y(120)), (_X(fx * 152), _Y(50)), (_X(fx * 140), _Y(150))]), dark)
+    elif kind == "frog":
+        for fx in (-1, 1):
+            p.part(E(_X(fx * 72), _Y(110), _R(62), _R(58)), base)
 
-    # kafa
-    if kind != "blob":
-        _e(d, cx, head_cy, 160 * s, 140 * s, fill=base, **ol)
+    # --- kafa ---
+    if kind == "frog":
+        p.part(E(_X(0), _Y(215), _R(178), _R(120)), base)
+        for fx in (-1, 1):  # göz tümsekleri kafanın önünde
+            p.part(E(_X(fx * 72), _Y(108), _R(58), _R(54)), base, outline=None, shade=0.15)
+    elif kind != "blob":
+        p.part(E(_X(0), _Y(215), _R(160), _R(142)), base)
         if kind == "fox":
-            d.polygon([(cx - 150 * s, 230 * s), (cx, 345 * s), (cx + 150 * s, 230 * s), (cx, 270 * s)], fill="white")
+            p.part(Poly([(_X(-152), _Y(235)), (_X(0), _Y(350)), (_X(152), _Y(235)), (_X(0), _Y(272))]),
+                   (255, 255, 255), outline=None, shade=0.18)
         elif kind == "owl":
             for fx in (-1, 1):
-                _e(d, cx + fx * 62 * s, 205 * s, 70 * s, 70 * s, fill=light)
-        elif kind in ("bear", "cat"):
-            _e(d, cx, 270 * s, 70 * s, 50 * s, fill=light)
+                p.part(E(_X(fx * 64), _Y(205), _R(72), _R(72)), light, outline=None, shade=0.2)
+        elif kind == "penguin":
+            p.part(Multi(E(_X(-55), _Y(225), _R(78), _R(95)), E(_X(55), _Y(225), _R(78), _R(95))), belly,
+                   outline=None, shade=0.15)
+        elif kind in ("bear", "cat", "dog"):
+            p.part(E(_X(0), _Y(275), _R(72), _R(52)), light, outline=None, shade=0.2)
         elif kind == "rabbit":
-            _e(d, cx, 270 * s, 60 * s, 42 * s, fill="white")
-
-    # gözler
-    ey = 200 * s if kind != "blob" else 290 * s
-    for fx in (-1, 1):
-        ex = cx + fx * 62 * s
-        if blink:
-            d.arc([ex - 36 * s, ey - 20 * s, ex + 36 * s, ey + 25 * s], 20, 160, fill=(30, 27, 40), width=8 * s)
-        else:
-            _e(d, ex, ey, 40 * s, 46 * s, fill="white", outline=(30, 27, 40), width=5 * s)
-            _e(d, ex + 6 * s, ey + 6 * s, 22 * s, 26 * s, fill=(30, 27, 40))
-            _e(d, ex + 13 * s, ey - 4 * s, 8 * s, 8 * s, fill="white")
-    # yanaklar
-    for fx in (-1, 1):
-        _e(d, cx + fx * 110 * s, ey + 70 * s, 26 * s, 15 * s, fill=(251, 146, 160))
-
-    # burun / gaga
-    ny = ey + 55 * s
-    if kind == "owl":
-        d.polygon([(cx - 22 * s, ny - 15 * s), (cx + 22 * s, ny - 15 * s), (cx, ny + 22 * s)], fill="#F59E0B",
-                  outline=(30, 27, 40), width=4 * s)
-    elif kind != "blob":
-        _e(d, cx, ny, 20 * s, 14 * s, fill=(30, 27, 40))
-
-    # ağız
-    my = ny + 40 * s
-    if mouth == 0:
-        d.arc([cx - 40 * s, my - 30 * s, cx + 40 * s, my + 15 * s], 20, 160, fill=(30, 27, 40), width=7 * s)
-    else:
-        mh = (10 + mouth * 13) * s
-        mw = (28 + mouth * 4) * s
-        _e(d, cx, my, mw, mh, fill=(120, 20, 40), outline=(30, 27, 40), width=6 * s)
-        _e(d, cx, my + mh * 0.5, mw * 0.6, mh * 0.4, fill=(244, 114, 130))
-
-    # aksesuarlar
-    if accessory == "scarf":
-        d.rounded_rectangle([cx - 115 * s, 330 * s, cx + 115 * s, 372 * s], 20 * s, fill="#3B82F6", **ol)
-        d.rounded_rectangle([cx + 40 * s, 350 * s, cx + 85 * s, 450 * s], 14 * s, fill="#3B82F6", **ol)
-    elif accessory == "bowtie":
-        d.polygon([(cx, 350 * s), (cx - 55 * s, 325 * s), (cx - 55 * s, 380 * s)], fill="#EF4444", **ol)
-        d.polygon([(cx, 350 * s), (cx + 55 * s, 325 * s), (cx + 55 * s, 380 * s)], fill="#EF4444", **ol)
-        _e(d, cx, 350 * s, 14 * s, 14 * s, fill="#B91C1C")
-    elif accessory == "glasses":
+            p.part(E(_X(0), _Y(275), _R(62), _R(44)), (255, 255, 255), outline=None, shade=0.15)
+    if kind == "dog":  # sarkık kulaklar kafanın önünde
         for fx in (-1, 1):
-            _e(d, cx + fx * 62 * s, ey, 52 * s, 52 * s, outline=(30, 27, 40), width=8 * s)
-        d.line([(cx - 12 * s, ey), (cx + 12 * s, ey)], fill=(30, 27, 40), width=8 * s)
+            p.part(RE(_X(fx * 148), _Y(215), _R(42), _R(92), math.radians(fx * 18)), dark)
+
+    # --- aksesuarlar ---
+    if accessory == "scarf":
+        p.part(lambda d, f, o, w: d.rounded_rectangle([_X(-118), _Y(330), _X(118), _Y(374)], _R(20), fill=f,
+                                                      outline=o, width=w), "#3B82F6")
+        p.part(lambda d, f, o, w: d.rounded_rectangle([_X(40), _Y(352), _X(88), _Y(455)], _R(14), fill=f,
+                                                      outline=o, width=w), "#3B82F6")
+    elif accessory == "bowtie":
+        p.part(Poly([(_X(0), _Y(350)), (_X(-58), _Y(322)), (_X(-58), _Y(380))]), "#EF4444")
+        p.part(Poly([(_X(0), _Y(350)), (_X(58), _Y(322)), (_X(58), _Y(380))]), "#EF4444")
+        p.part(E(_X(0), _Y(350), _R(15), _R(15)), "#B91C1C")
     elif accessory == "hat":
-        d.rounded_rectangle([cx - 120 * s, 75 * s, cx + 120 * s, 100 * s], 10 * s, fill="#1F2937")
-        d.rounded_rectangle([cx - 75 * s, -5 * s, cx + 75 * s, 85 * s], 12 * s, fill="#1F2937")
-        d.rectangle([cx - 75 * s, 55 * s, cx + 75 * s, 75 * s], fill="#EF4444")
+        p.part(lambda d, f, o, w: d.rounded_rectangle([_X(-125), _Y(72), _X(125), _Y(100)], _R(10), fill=f,
+                                                      outline=o, width=w), "#1F2937")
+        p.part(lambda d, f, o, w: d.rounded_rectangle([_X(-78), _Y(-25), _X(78), _Y(85)], _R(12), fill=f,
+                                                      outline=o, width=w), "#1F2937")
+        p.part(lambda d, f, o, w: d.rectangle([_X(-78), _Y(52), _X(78), _Y(74)], fill=f), "#EF4444",
+               outline=None, shade=0)
     elif accessory == "bow":
-        d.polygon([(cx + 60 * s, 95 * s), (cx + 20 * s, 60 * s), (cx + 20 * s, 130 * s)], fill="#EC4899", **ol)
-        d.polygon([(cx + 60 * s, 95 * s), (cx + 100 * s, 60 * s), (cx + 100 * s, 130 * s)], fill="#EC4899", **ol)
+        p.part(Poly([(_X(62), _Y(95)), (_X(18), _Y(58)), (_X(18), _Y(132))]), "#EC4899")
+        p.part(Poly([(_X(62), _Y(95)), (_X(106), _Y(58)), (_X(106), _Y(132))]), "#EC4899")
+        p.part(E(_X(62), _Y(95), _R(14), _R(14)), "#BE185D")
+    elif accessory == "crown":
+        pts = [(-80, 90), (-80, 20), (-45, 55), (0, 5), (45, 55), (80, 20), (80, 90)]
+        p.part(Poly([(_X(x), _Y(y)) for x, y in pts]), "#FACC15")
 
-    return img.resize((CW, CH), Image.LANCZOS)
+    # --- kollar / kanatlar ---
+    wing = kind in ("owl", "penguin")
+    for side, ang in ((-1, arms[0]), (1, arms[1])):
+        shape, hand = _arm_shape(side, ang, rx=34 if wing else 30, ry=78 if wing else 62,
+                                 shoulder=(112, 385) if kind != "blob" else (165, 360))
+        p.part(shape, dark if wing else base)
+        if not wing:
+            p.part(E(_X(hand[0]), _Y(hand[1]), _R(26), _R(26)), light if kind != "frog" else base)
+    if accessory == "glasses":  # gözlük yüz çiziminde
+        pass
+    return img
 
 
-# ---------------- efektler ----------------
+def _face(img: Image.Image, kind: str, color: str, accessory: str, mood: str, mouth: int, blink: bool,
+          look: int) -> None:
+    d = ImageDraw.Draw(img)
+    f = FACE.get(kind, FACE["default"])
+    base = _rgb(color)
+    ey, exd, (erx, ery) = f["ey"], f["ex"], f["eye"]
+    lid = (248, 250, 252) if kind == "penguin" else base
+    brow = _shade(base, 0.45) if _lum(base) > 90 else (235, 235, 240)
+    if kind in ("penguin",):
+        brow = OL
+    lw = 5 * SS
+
+    for side in (-1, 1):
+        ex = _X(side * exd)
+        cy = _Y(ey)
+        box = [ex - _R(erx), cy - _R(ery), ex + _R(erx), cy + _R(ery)]
+        if blink:
+            d.arc([ex - _R(erx * 0.9), cy - _R(10), ex + _R(erx * 0.9), cy + _R(28)], 200, 340, fill=OL,
+                  width=8 * SS)
+        else:
+            d.ellipse(box, fill=(255, 255, 255), outline=OL, width=lw)
+            pr = 0.62 if mood == "surprised" else 1.0
+            px = ex + _R(look * 11)
+            py = cy + _R(14 if mood == "sad" else 6)
+            d.ellipse([px - _R(22 * pr), py - _R(26 * pr), px + _R(22 * pr), py + _R(26 * pr)], fill=OL)
+            d.ellipse([px + _R(4), py - _R(14), px + _R(14), py - _R(4)], fill=(255, 255, 255))
+            d.ellipse([px - _R(12), py + _R(8), px - _R(6), py + _R(14)], fill=(255, 255, 255))
+            if mood == "sleepy":
+                d.chord(box, 180, 360, fill=lid, outline=OL, width=lw)
+            elif mood == "angry":
+                inner = ex - side * _R(erx)
+                outer = ex + side * _R(erx)
+                d.polygon([(inner, cy - _R(ery) - 4), (inner, cy - _R(4)), (outer, cy - _R(ery) - 4)], fill=lid)
+                d.line([(inner, cy - _R(4)), (outer, cy - _R(ery) + _R(6))], fill=OL, width=lw)
+            elif mood == "sad":
+                inner = ex - side * _R(erx)
+                outer = ex + side * _R(erx)
+                d.polygon([(outer, cy - _R(ery) - 4), (outer, cy - _R(2)), (inner, cy - _R(ery) - 4)], fill=lid)
+                d.line([(outer, cy - _R(2)), (inner, cy - _R(ery) + _R(8))], fill=OL, width=lw)
+        # kaşlar
+        di, do = {"neutral": (0, 0), "happy": (-4, 2), "excited": (-16, -8), "surprised": (-28, -26),
+                  "sad": (-16, 8), "angry": (14, -10), "sleepy": (6, 6)}.get(mood, (0, 0))
+        by = cy - _R(ery + 22)
+        if kind == "frog":
+            by = cy - _R(ery + 30)
+        xi, xo = ex - side * _R(erx * 0.75), ex + side * _R(erx * 0.85)
+        d.line([(xi, by + _R(di)), ((xi + xo) / 2, by + _R(min(di, do) - 5)), (xo, by + _R(do))],
+               fill=brow, width=9 * SS, joint="curve")
+        d.ellipse([xi - 4 * SS, by + _R(di) - 4 * SS, xi + 4 * SS, by + _R(di) + 4 * SS], fill=brow)
+        d.ellipse([xo - 4 * SS, by + _R(do) - 4 * SS, xo + 4 * SS, by + _R(do) + 4 * SS], fill=brow)
+
+    if accessory == "glasses":
+        for side in (-1, 1):
+            ex = _X(side * exd)
+            d.ellipse([ex - _R(54), _Y(ey) - _R(54), ex + _R(54), _Y(ey) + _R(54)], outline=OL, width=8 * SS)
+        d.line([(_X(-12), _Y(ey)), (_X(12), _Y(ey))], fill=OL, width=8 * SS)
+
+    # yanaklar
+    if mood in ("happy", "excited", "neutral", "surprised") and kind != "penguin":
+        cy = _Y(ey + (70 if kind != "frog" else 120))
+        for side in (-1, 1):
+            cx = _X(side * (112 if kind != "frog" else 130))
+            d.ellipse([cx - _R(26), cy - _R(15), cx + _R(26), cy + _R(15)], fill=(251, 146, 160))
+
+    # burun / gaga ve ağız
+    mx, my = _X(0), _Y(ey + f["my"])
+    beak = kind in ("owl", "penguin")
+    if beak:
+        by = _Y(ey + 55)
+        op = mouth * 9
+        d.polygon([(_X(-26), by - _R(12)), (_X(26), by - _R(12)), (_X(0), by + _R(18))], fill="#F59E0B",
+                  outline=OL, width=4 * SS)
+        if mouth or mood in ("excited", "surprised"):
+            o = op or 10
+            d.polygon([(_X(-20), by + _R(6)), (_X(20), by + _R(6)), (_X(0), by + _R(24 + o))], fill="#D97706",
+                      outline=OL, width=4 * SS)
+        return
+    if kind not in ("frog", "blob"):
+        ny = _Y(ey + 55)
+        d.ellipse([_X(-21), ny - _R(15), _X(21), ny + _R(13)], fill=OL)
+        d.ellipse([_X(-9), ny - _R(10), _X(1), ny - _R(4)], fill=(120, 110, 140))
+    wide = 1.6 if kind == "frog" else 1.0
+    if mouth > 0:
+        mh, mw = _R(10 + mouth * 13), _R((30 + mouth * 5) * wide)
+        d.ellipse([mx - mw, my - mh, mx + mw, my + mh], fill=(120, 20, 40), outline=OL, width=lw)
+        d.chord([mx - mw * 0.6, my, mx + mw * 0.6, my + mh * 0.95], 0, 180, fill=(244, 114, 130))
+        if mouth >= 2:
+            d.rectangle([mx - _R(14), my - mh + 3 * SS, mx + _R(14), my - mh + _R(12)], fill="white")
+    elif mood == "excited":
+        mw, mh = _R(44 * wide), _R(40)
+        d.chord([mx - mw, my - mh, mx + mw, my + mh], 0, 180, fill=(120, 20, 40), outline=OL, width=lw)
+        d.chord([mx - mw * 0.55, my + mh * 0.2, mx + mw * 0.55, my + mh * 0.95], 0, 180, fill=(244, 114, 130))
+    elif mood == "surprised":
+        d.ellipse([mx - _R(16), my - _R(8), mx + _R(16), my + _R(26)], fill=(120, 20, 40), outline=OL, width=lw)
+    elif mood == "sad":
+        d.arc([mx - _R(36 * wide), my + _R(5), mx + _R(36 * wide), my + _R(50)], 200, 340, fill=OL, width=7 * SS)
+    elif mood == "angry":
+        d.arc([mx - _R(32 * wide), my + _R(8), mx + _R(32 * wide), my + _R(40)], 210, 330, fill=OL, width=7 * SS)
+    elif mood == "sleepy":
+        d.ellipse([mx - _R(10), my, mx + _R(10), my + _R(16)], fill=(120, 20, 40), outline=OL, width=4 * SS)
+    else:
+        d.arc([mx - _R(42 * wide), my - _R(30), mx + _R(42 * wide), my + _R(16)], 20, 160, fill=OL, width=7 * SS)
+
+
+@lru_cache(maxsize=2048)
+def character(kind: str, color: str, accessory: str, arms: tuple[int, int], mouth: int, blink: bool,
+              look: int, mood: str, flip: bool) -> Image.Image:
+    img = _body(kind, color, accessory, arms).copy()
+    _face(img, kind, color, accessory, mood, mouth, blink, -look if flip else look)
+    img = img.resize((CW, CH), Image.LANCZOS)
+    return img.transpose(Image.FLIP_LEFT_RIGHT) if flip else img
+
+
+@lru_cache(maxsize=8)
+def _shadow(width: int) -> Image.Image:
+    w, h = width + 40, 70
+    m = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(m).ellipse([20, 18, w - 20, h - 18], fill=110)
+    m = m.filter(ImageFilter.GaussianBlur(8))
+    img = Image.new("RGBA", (w, h), (20, 20, 40, 0))
+    img.putalpha(m)
+    return img
+
+
+# =============== efektler ===============
 
 def _star(d, x, y, r, col="#FDE047", outline="#F59E0B"):
     pts = []
@@ -311,12 +653,12 @@ def _star(d, x, y, r, col="#FDE047", outline="#F59E0B"):
         rr = r if i % 2 == 0 else r * 0.45
         a = -math.pi / 2 + i * math.pi / 5
         pts.append((x + rr * math.cos(a), y + rr * math.sin(a)))
-    d.polygon(pts, fill=col, outline=outline)
+    d.polygon(pts, fill=col, outline=outline, width=3)
 
 
 def _heart(d, x, y, r, col="#F43F5E"):
-    _e(d, x - r * 0.5, y, r * 0.55, r * 0.55, fill=col)
-    _e(d, x + r * 0.5, y, r * 0.55, r * 0.55, fill=col)
+    d.ellipse([x - r * 1.05, y - r * 0.55, x + r * 0.05, y + r * 0.55], fill=col)
+    d.ellipse([x - r * 0.05, y - r * 0.55, x + r * 1.05, y + r * 0.55], fill=col)
     d.polygon([(x - r * 1.02, y + r * 0.15), (x + r * 1.02, y + r * 0.15), (x, y + r * 1.25)], fill=col)
 
 
@@ -325,12 +667,23 @@ def draw_props(frame: Image.Image, props: list[str], t: float, dur: float, seed:
     rnd = random.Random(seed)
     for prop in props:
         if prop == "star":
-            _star(d, W / 2, 560 + 25 * math.sin(t * 2.5), 90 + 10 * math.sin(t * 6))
+            y = 560 + 25 * math.sin(t * 2.5)
+            gl = _glow(90, "#FDE68A", 0.9)
+            frame.paste(gl, (int(W / 2 - gl.width / 2), int(y - gl.height / 2)), gl)
+            d = ImageDraw.Draw(frame)
+            _star(d, W / 2, y, 90 + 10 * math.sin(t * 6))
+            d.ellipse([W / 2 - 30, y - 10, W / 2 - 18, y + 6], fill=OL)
+            d.ellipse([W / 2 + 18, y - 10, W / 2 + 30, y + 6], fill=OL)
+            d.arc([W / 2 - 20, y, W / 2 + 20, y + 28], 20, 160, fill=OL, width=5)
         elif prop == "shooting_star":
-            p = min(1.0, t / max(0.5, dur * 0.6))
-            x, y = W * (0.95 - 0.8 * p), 220 + 650 * p
-            for k in range(14):
-                _e(d, x + k * 22, y - k * 18, 14 - k, 14 - k, fill=(255, 250, 200))
+            pr = min(1.0, t / max(0.5, dur * 0.6))
+            x, y = W * (0.95 - 0.8 * pr), 220 + 650 * pr
+            for k in range(16):
+                r = 16 - k
+                d.ellipse([x + k * 22 - r, y - k * 18 - r, x + k * 22 + r, y - k * 18 + r], fill=(255, 250, 200))
+            gl = _glow(40, "#FEF08A", 0.9)
+            frame.paste(gl, (int(x - gl.width / 2), int(y - gl.height / 2)), gl)
+            d = ImageDraw.Draw(frame)
             _star(d, x, y, 46)
         elif prop == "sparkles":
             for _ in range(18):
@@ -353,16 +706,34 @@ def draw_props(frame: Image.Image, props: list[str], t: float, dur: float, seed:
             for _ in range(90):
                 x, ph = rnd.uniform(0, W), rnd.uniform(0, 1)
                 y = ((t * 0.3 + ph) % 1.0) * H
-                _e(d, x + 20 * math.sin(t + ph * 9), y, 8, 8, fill="white")
+                xx = x + 20 * math.sin(t + ph * 9)
+                d.ellipse([xx - 8, y - 8, xx + 8, y + 8], fill="white")
         elif prop == "confetti":
             cols = ["#F43F5E", "#FDE047", "#22C55E", "#3B82F6", "#A855F7"]
             for i in range(80):
                 x, ph = rnd.uniform(0, W), rnd.uniform(0, 1)
                 y = ((t * 0.5 + ph) % 1.0) * H
-                d.rectangle([x, y, x + 16, y + 26], fill=cols[i % len(cols)])
+                a = t * 5 + i
+                dx, dy = 14 * math.cos(a), 8
+                d.polygon([(x - dx, y - dy), (x + dx, y - dy), (x + dx, y + dy), (x - dx, y + dy)],
+                          fill=cols[i % len(cols)])
+        elif prop == "zzz":
+            for i in range(3):
+                ph = (t * 0.5 + i / 3) % 1.0
+                font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", int(50 + 40 * ph))
+                d.text((W * 0.62 + ph * 120, 700 - ph * 300), "Z", fill=(255, 255, 255), font=font,
+                       stroke_width=4, stroke_fill=OL)
+        elif prop == "music_notes":
+            for i in range(5):
+                ph = (t * 0.4 + i / 5) % 1.0
+                x = W * (0.2 + 0.15 * i) + 25 * math.sin(t * 3 + i)
+                y = 1150 - ph * 700
+                d.ellipse([x - 18, y - 13, x + 18, y + 13], fill=OL)
+                d.line([(x + 15, y), (x + 15, y - 75)], fill=OL, width=6)
+                d.line([(x + 15, y - 75), (x + 40, y - 55)], fill=OL, width=6)
 
 
-# ---------------- ses -> ağız ----------------
+# =============== ses -> ağız ===============
 
 def mouth_levels(wav_path: str, frames: int, fake: bool = False) -> list[int]:
     with wave.open(wav_path, "rb") as w:
@@ -386,45 +757,136 @@ def mouth_levels(wav_path: str, frames: int, fake: bool = False) -> list[int]:
     return out
 
 
-# ---------------- sahne çizimi ----------------
+# =============== sahne çizimi ===============
+
+def _ease(x: float) -> float:
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def _arms_for(pose: str, f: int, talking: bool, t: float, i: int) -> tuple[int, int]:
+    q = lambda a: int(round(a / 5.0) * 5)  # noqa: E731  (önbellek için 5°'lik adımlar)
+    if pose == "wave":
+        return (20, 150 if (f // 6) % 2 else 120)
+    if pose == "cheer":
+        up = 160 if (f // 8) % 2 else 140
+        return (up, up)
+    if pose == "point":
+        return (20, 100)
+    if talking:  # konuşurken el jestleri
+        return (q(22 + 14 * math.sin(t * 3.1 + i)), q(30 + 26 * max(0.0, math.sin(t * 2.3 + i))))
+    return (q(20 + 4 * math.sin(t * 1.5 + i)), q(20 + 4 * math.sin(t * 1.5 + i + 1)))
+
 
 def render_scene(out: str, *, duration: float, audio: str, setting: str, cast: list[dict],
-                 speaker: str | None, props: list[str], seed: int, fake_audio: bool = False) -> str:
-    frames = max(1, round(duration * FPS))
-    bg = background(setting if setting in SETTINGS else "meadow", seed % 3)
+                 speaker: str | None, props: list[str], seed: int, fake_audio: bool = False,
+                 extra: float = 0.0) -> str:
+    """`cast` öğeleri: {name, kind, color, accessory, mood, action, pose}.
+
+    `extra`: sahne geçişi için sona eklenecek ek süre (karakterler hareket etmeye devam eder).
+    """
+    frames = max(1, round((duration + extra) * FPS))
+    setting = setting if setting in SETTINGS else "meadow"
+    bg = background(setting, seed % 3)
     mouths = mouth_levels(audio, frames, fake=fake_audio)
+    vig = _vignette()
 
     n = max(1, len(cast))
     xs = {1: [0.5], 2: [0.29, 0.71], 3: [0.18, 0.5, 0.82]}.get(n, [(i + 0.5) / n for i in range(n)])
     rnd = random.Random(seed)
-    blink_at = [[rnd.uniform(0.3, 2.5) + k * rnd.uniform(2.5, 4.0) for k in range(int(duration / 2) + 3)]
+    blink_at = [[rnd.uniform(0.3, 2.5) + k * rnd.uniform(2.5, 4.0) for k in range(int(duration / 2) + 4)]
                 for _ in cast]
+    names = [c["name"] for c in cast]
+    spk_idx = names.index(speaker) if speaker in names else None
+    scale = 1.0 if n <= 2 else 0.82
 
     proc = subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
          "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium",
-         "-crf", "20", "-pix_fmt", "yuv420p", out],
+         "-crf", "19", "-pix_fmt", "yuv420p", out],
         stdin=subprocess.PIPE)
     assert proc.stdin
-    scale = 1.0 if n <= 2 else 0.82
     for f in range(frames):
         t = f / FPS
         frame = bg.copy()
+        _ambient(frame, setting, t, seed)
+        positions = []
         for i, c in enumerate(cast):
-            talking = speaker is not None and c["name"] == speaker
+            talking = spk_idx == i
             mouth = mouths[f] if talking else 0
             blink = any(0 <= t - b < 0.12 for b in blink_at[i])
-            sprite = character(c["kind"], c["color"], c.get("accessory", ""), mouth, blink)
-            bob = abs(math.sin(t * (7 if talking and mouth else 2) + i)) * (22 if talking and mouth else 8)
-            sq = 1 + (0.03 * math.sin(t * 14) if talking and mouth else 0)
+            mood = c.get("mood") or ("happy" if talking else "neutral")
+            action = c.get("action") or "idle"
+            pose = c.get("pose") or "idle"
+
+            # kime bakıyor?
+            if talking:
+                others = [xs[j] for j in range(n) if j != i]
+                target = others[0] if others else 0.5
+            elif spk_idx is not None:
+                target = xs[spk_idx]
+            else:
+                target = 0.5 if n > 1 else xs[i]
+            look = 0 if abs(target - xs[i]) < 0.05 else (1 if target > xs[i] else -1)
+            flip = xs[i] < 0.45
+
+            sprite = character(c["kind"], c["color"], c.get("accessory", ""), _arms_for(pose, f, talking, t, i),
+                               mouth, blink, look, mood, flip)
+
+            # hareket
+            x = W * xs[i]
+            lift, rot = 0.0, 0.0
+            sq = 1.0
+            if talking and mouth:
+                lift += abs(math.sin(t * 7 + i)) * 16
+                sq = 1 + 0.03 * math.sin(t * 14)
+            else:
+                lift += abs(math.sin(t * 2 + i)) * 6
+            if action == "jump":
+                ph = (t * 1.4 + i * 0.3) % 1.0
+                lift += math.sin(ph * math.pi) * 170 if ph < 0.75 else 0
+                sq = 1.1 if 0.75 <= ph < 0.85 else sq
+            elif action in ("walk_in", "walk_out"):
+                side = -1 if xs[i] < 0.5 else 1
+                if action == "walk_in":
+                    k = 1 - _ease(t / 1.3)
+                else:
+                    k = _ease((t - (duration - 1.3)) / 1.3)
+                x += side * k * (W * 0.75)
+                if 0 < k < 1:
+                    rot = 7 * math.sin(t * 14)
+                    lift += abs(math.sin(t * 14)) * 18
+            elif action == "dance":
+                rot = 9 * math.sin(t * 6 + i)
+                x += 25 * math.sin(t * 3 + i)
+                lift += abs(math.sin(t * 6 + i)) * 30
+            elif action == "shiver":
+                x += 6 * math.sin(t * 70)
             sw, sh = int(CW * scale * sq), int(CH * scale / sq)
             spr = sprite.resize((sw, sh), Image.BILINEAR) if (sw, sh) != sprite.size else sprite
-            x = int(W * xs[i] - sw / 2)
-            y = int(GROUND_Y - sh - bob)
-            ground = frame.getpixel((int(W * xs[i]), GROUND_Y + 10))
-            _e(ImageDraw.Draw(frame), W * xs[i], GROUND_Y - 4, sw * 0.32 - bob, 18, fill=_shade(ground, 0.7))
-            frame.paste(spr, (x, y), spr)
+            if rot:
+                spr = spr.rotate(rot, resample=Image.BICUBIC, expand=True)
+            shadow = _shadow(int(CW * scale * 0.55))
+            sk = max(0.5, 1 - lift / 400)
+            shd = shadow.resize((max(1, int(shadow.width * sk)), shadow.height)) if sk != 1 else shadow
+            frame.paste(shd, (int(x - shd.width / 2), int(GROUND_Y - shd.height / 2 - 4)), shd)
+            frame.paste(spr, (int(x - spr.width / 2), int(GROUND_Y + 6 - spr.height - lift - (spr.height - sh) / 2)),
+                        spr)
+            positions.append(x)
         draw_props(frame, props, t, duration, seed)
+
+        # kamera: yavaş yakınlaşma ve konuşana doğru hafif kayma
+        z = 1.0 + 0.06 * _ease(t / max(0.1, duration))
+        fx = W / 2
+        if spk_idx is not None:
+            fx += (positions[spk_idx] - W / 2) * 0.35
+        fy = H * 0.56
+        cw_, ch_ = W / z, H / z
+        x0 = min(max(0.0, fx - cw_ / 2), W - cw_)
+        y0 = min(max(0.0, fy - ch_ / 2), H - ch_)
+        if z > 1.001:
+            frame = frame.resize((W, H), Image.BILINEAR, box=(x0, y0, x0 + cw_, y0 + ch_))
+        frame.paste((10, 8, 30), (0, 0, W, H), vig)
         proc.stdin.write(frame.tobytes())
     proc.stdin.close()
     if proc.wait() != 0:
