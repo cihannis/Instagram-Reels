@@ -492,6 +492,22 @@ def _R(r):
     return r * SS
 
 
+ACCESSORIES = ("scarf", "bowtie", "glasses", "hat", "bow", "crown", "cape", "mask", "headband", "backpack",
+               "badge")
+ACC_COLORS = {"scarf": "#3B82F6", "bowtie": "#EF4444", "hat": "#1F2937", "bow": "#EC4899", "crown": "#FACC15",
+              "cape": "#DC2626", "mask": "#1E293B", "headband": "#DC2626", "backpack": "#16A34A",
+              "badge": "#FACC15"}
+
+
+def _accs(accessory: str) -> dict[str, tuple[int, int, int]]:
+    """"cape:#2563EB+mask+badge" -> {"cape": renk, "mask": renk, "badge": renk}"""
+    out = {}
+    for tok in filter(None, (accessory or "").split("+")):
+        name, _, col = tok.strip().partition(":")
+        out[name] = _rgb(col or ACC_COLORS.get(name, "#64748B"))
+    return out
+
+
 def _arm_shape(side: int, angle_deg: float, rx=30, ry=62, shoulder=(110, 380)):
     a = math.radians(angle_deg)
     dx, dy = side * math.sin(a), math.cos(a)
@@ -509,6 +525,15 @@ def _body(kind: str, color: str, accessory: str, arms: tuple[int, int], night: b
     base = _rgb(color)
     dark, light = _shade(base, 0.62), _shade(base, 1.55)
     belly = {"penguin": (248, 250, 252), "frog": (220, 252, 200), "rabbit": (255, 228, 236)}.get(kind, light)
+
+    acc = _accs(accessory)
+
+    # --- pelerin (her şeyin arkasında) ---
+    if "cape" in acc:
+        cc = acc["cape"]
+        p.part(Poly([(_X(-95), _Y(335)), (_X(95), _Y(335)), (_X(185), _Y(560)), (_X(120), _Y(540)),
+                     (_X(60), _Y(568)), (_X(0), _Y(545)), (_X(-60), _Y(568)), (_X(-120), _Y(540)),
+                     (_X(-185), _Y(560))]), cc, ao=0)
 
     # --- kuyruk ---
     if kind == "fox":
@@ -584,29 +609,58 @@ def _body(kind: str, color: str, accessory: str, arms: tuple[int, int], night: b
             p.part(RE(_X(fx * 148), _Y(215), _R(42), _R(92), math.radians(fx * 18)), dark)
 
     # --- aksesuarlar ---
-    if accessory == "scarf":
+    if "scarf" in acc:
         p.part(lambda d, f, o, w: d.rounded_rectangle([_X(-118), _Y(330), _X(118), _Y(374)], _R(20), fill=f,
-                                                      outline=o, width=w), "#3B82F6")
+                                                      outline=o, width=w), acc["scarf"])
         p.part(lambda d, f, o, w: d.rounded_rectangle([_X(40), _Y(352), _X(88), _Y(455)], _R(14), fill=f,
-                                                      outline=o, width=w), "#3B82F6")
-    elif accessory == "bowtie":
-        p.part(Poly([(_X(0), _Y(350)), (_X(-58), _Y(322)), (_X(-58), _Y(380))]), "#EF4444")
-        p.part(Poly([(_X(0), _Y(350)), (_X(58), _Y(322)), (_X(58), _Y(380))]), "#EF4444")
+                                                      outline=o, width=w), acc["scarf"])
+    if "bowtie" in acc:
+        p.part(Poly([(_X(0), _Y(350)), (_X(-58), _Y(322)), (_X(-58), _Y(380))]), acc["bowtie"])
+        p.part(Poly([(_X(0), _Y(350)), (_X(58), _Y(322)), (_X(58), _Y(380))]), acc["bowtie"])
         p.part(E(_X(0), _Y(350), _R(15), _R(15)), "#B91C1C")
-    elif accessory == "hat":
+    if "hat" in acc:
         p.part(lambda d, f, o, w: d.rounded_rectangle([_X(-125), _Y(72), _X(125), _Y(100)], _R(10), fill=f,
-                                                      outline=o, width=w), "#1F2937")
+                                                      outline=o, width=w), acc["hat"])
         p.part(lambda d, f, o, w: d.rounded_rectangle([_X(-78), _Y(-25), _X(78), _Y(85)], _R(12), fill=f,
-                                                      outline=o, width=w), "#1F2937")
+                                                      outline=o, width=w), acc["hat"])
         p.part(lambda d, f, o, w: d.rectangle([_X(-78), _Y(52), _X(78), _Y(74)], fill=f), "#EF4444",
                outline=None, shade=0)
-    elif accessory == "bow":
-        p.part(Poly([(_X(62), _Y(95)), (_X(18), _Y(58)), (_X(18), _Y(132))]), "#EC4899")
-        p.part(Poly([(_X(62), _Y(95)), (_X(106), _Y(58)), (_X(106), _Y(132))]), "#EC4899")
+    if "bow" in acc:
+        p.part(Poly([(_X(62), _Y(95)), (_X(18), _Y(58)), (_X(18), _Y(132))]), acc["bow"])
+        p.part(Poly([(_X(62), _Y(95)), (_X(106), _Y(58)), (_X(106), _Y(132))]), acc["bow"])
         p.part(E(_X(62), _Y(95), _R(14), _R(14)), "#BE185D")
-    elif accessory == "crown":
+    if "crown" in acc:
         pts = [(-80, 90), (-80, 20), (-45, 55), (0, 5), (45, 55), (80, 20), (80, 90)]
-        p.part(Poly([(_X(x), _Y(y)) for x, y in pts]), "#FACC15")
+        p.part(Poly([(_X(x), _Y(y)) for x, y in pts]), acc["crown"], spec=0.9)
+
+    if "mask" in acc:  # göz bandı (gözler yüz çiziminde üstüne gelir)
+        p.part(Multi(RE(_X(-62), _Y(198), _R(66), _R(52), 0.12), RE(_X(62), _Y(198), _R(66), _R(52), -0.12),
+                     lambda d, f, o, w: d.rectangle([_X(-70), _Y(180), _X(70), _Y(214)], fill=f, outline=o, width=w)),
+               acc["mask"], ao=0.3)
+        for side in (-1, 1):
+            p.part(RE(_X(side * 172), _Y(215), _R(12), _R(40), side * 0.9), acc["mask"])
+    if "headband" in acc:
+        p.part(lambda d, f, o, w: d.rounded_rectangle([_X(-150), _Y(112), _X(150), _Y(146)], _R(12), fill=f,
+                                                      outline=o, width=w), acc["headband"])
+        p.part(RE(_X(-170), _Y(150), _R(14), _R(46), -0.6), acc["headband"])
+        p.part(RE(_X(-185), _Y(165), _R(12), _R(40), -1.1), acc["headband"])
+    if "backpack" in acc:
+        for side in (-1, 1):
+            p.part(lambda d, f, o, w, side=side: d.rounded_rectangle(
+                [_X(side * 70 - 14), _Y(345), _X(side * 70 + 14), _Y(470)], _R(10), fill=f, outline=o, width=w),
+                _shade(acc["backpack"], 0.8))
+        p.part(lambda d, f, o, w: d.rounded_rectangle([_X(-150), _Y(330), _X(-108), _Y(430)], _R(14), fill=f,
+                                                      outline=o, width=w), acc["backpack"])
+    if "cape" in acc:  # pelerin bağı
+        p.part(E(_X(-80), _Y(348), _R(22), _R(18)), _shade(acc["cape"], 0.8))
+        p.part(E(_X(80), _Y(348), _R(22), _R(18)), _shade(acc["cape"], 0.8))
+    if "badge" in acc:  # göğüste yıldız
+        pts = []
+        for k in range(10):
+            r = 44 if k % 2 == 0 else 19
+            ang = -math.pi / 2 + k * math.pi / 5
+            pts.append((_X(r * math.cos(ang)), _Y(430 + r * math.sin(ang))))
+        p.part(Poly(pts), acc["badge"], depth=0.6, spec=0.9)
 
     # --- kollar / kanatlar ---
     wing = kind in ("owl", "penguin")
@@ -616,8 +670,6 @@ def _body(kind: str, color: str, accessory: str, arms: tuple[int, int], night: b
         p.part(shape, dark if wing else base)
         if not wing:
             p.part(E(_X(hand[0]), _Y(hand[1]), _R(26), _R(26)), light if kind != "frog" else base)
-    if accessory == "glasses":  # gözlük yüz çiziminde
-        pass
     return img
 
 
@@ -683,7 +735,7 @@ def _face(img: Image.Image, kind: str, color: str, accessory: str, mood: str, mo
         d.ellipse([xi - 4 * SS, by + _R(di) - 4 * SS, xi + 4 * SS, by + _R(di) + 4 * SS], fill=brow)
         d.ellipse([xo - 4 * SS, by + _R(do) - 4 * SS, xo + 4 * SS, by + _R(do) + 4 * SS], fill=brow)
 
-    if accessory == "glasses":
+    if "glasses" in _accs(accessory):
         for side in (-1, 1):
             ex = _X(side * exd)
             d.ellipse([ex - _R(54), _Y(ey) - _R(54), ex + _R(54), _Y(ey) + _R(54)], outline=OL, width=8 * SS)
