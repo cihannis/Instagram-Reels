@@ -55,7 +55,7 @@ python -m reels voices                                 # Gemini ses listesi
 
 | `caption_position` | `center` | `center` veya `bottom` (çizgi filmde karakteri kapatmaz) |
 
-## 🎨 Çizgi film modu (ücretsiz)
+## 🎨 2.5D çizgi film modu (ücretsiz)
 
 Görsel API'si kullanılmaz: arka planlar ve karakterler bilgisayarınızda çizilir. Konuşan karakterin
 ağzı seslendirmeyle senkron oynar, karakterler göz kırpar ve zıplar. Görseller için **sıfır maliyet**.
@@ -78,6 +78,10 @@ python -m reels make examples/cizgi_film.json -o output/cizgi_film.mp4
 | sahne `props` | `star`, `shooting_star`, `sparkles`, `hearts`, `rain`, `snow`, `confetti`, `zzz`, `music_notes` |
 | sahne `transition` | Sonraki sahneye geçiş: `fade`, `circleopen`, `slideleft`, `wipeleft`, `none` … (varsayılan `transition`) |
 | `karaoke` | `true`: altyazıda kelimeler söylendikçe renklenir |
+
+Görünüm 2.5D'dir: karakterler ve nesneler gerçek bir ışık modeliyle (yan ışık, parlama, gece mavi /
+gündüz sıcak kenar ışığı) aydınlatılır, parçalar birbirine yumuşak gölge düşürür, uzak plan hafif
+bulanıktır ve kamera katmanlı (parallax) hareket eder.
 
 Otomatik olarak: bulutlar akar, yıldızlar ışıldar, gece/ormanda ateş böcekleri uçar, kamera
 konuşana doğru yavaşça yaklaşır, karakterler göz kırpar ve konuşurken el kol hareketi yapar.
