@@ -87,6 +87,12 @@ bulanıktır ve kamera katmanlı (parallax) hareket eder.
 Otomatik olarak: bulutlar akar, yıldızlar ışıldar, gece/ormanda ateş böcekleri uçar, kamera
 konuşana doğru yavaşça yaklaşır, karakterler göz kırpar ve konuşurken el kol hareketi yapar.
 
+### Ortak karakterler: `karakterler.json`
+
+Ana karakterler (başrol **Can** ve **Bilge** baykuş) depo kökündeki `karakterler.json` dosyasında
+tanımlıdır ve tüm senaryolar onları otomatik kullanır; senaryoda sadece adlarını yazmak yeterlidir.
+Senaryodaki `characters` aynı adı tanımlarsa o alanlar üstüne yazılır. Örnek: `examples/can_gokyuzu.json`.
+
 ### Ücretsiz kota için: `"tts_mode": "single"`
 
 Gemini TTS ücretsiz katmanında dakikalık ve günlük istek sınırı çok düşüktür. `"tts_mode": "single"`

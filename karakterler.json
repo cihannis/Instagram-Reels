@@ -1,0 +1,23 @@
+{
+  "Can": {
+    "kind": "child",
+    "color": "#F1C9A5",
+    "hair": "#3B2314",
+    "hair_style": "curly",
+    "shirt": "#F97316",
+    "pants": "#1D4ED8",
+    "shoes": "#1F2937",
+    "outfit": "tshirt",
+    "voice": "Puck",
+    "style": "8 yaşında, meraklı ve neşeli bir erkek çocuk gibi; heyecanlı, canlı ve doğal bir Türkçe ile konuş",
+    "aciklama": "Başrol. 8 yaşında, her şeyi merak eden bir çocuk."
+  },
+  "Bilge": {
+    "kind": "owl",
+    "color": "#8B5E3C",
+    "accessory": "glasses",
+    "voice": "Charon",
+    "style": "Yaşlı, bilge, sıcak ve sevecen bir dede gibi, çocuklara anlatır gibi sakin bir Türkçe ile konuş",
+    "aciklama": "Can'ın sorularını cevaplayan bilge baykuş."
+  }
+}

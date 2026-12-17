@@ -68,7 +68,17 @@ class Project:
         p = Path(path)
         data = json.loads(p.read_text(encoding="utf-8"))
         scenes = [Scene(**s) if isinstance(s, dict) else Scene(text=s) for s in data.pop("scenes")]
-        return cls(scenes=scenes, base_dir=p.parent.resolve(), **data)
+        # ortak karakterler: senaryonun klasöründen yukarı doğru ilk karakterler.json
+        shared: dict = {}
+        for folder in [p.parent.resolve(), *p.parent.resolve().parents]:
+            lib = folder / "karakterler.json"
+            if lib.exists():
+                shared = json.loads(lib.read_text(encoding="utf-8"))
+                break
+        chars = {name: dict(v) for name, v in shared.items()}
+        for name, v in data.pop("characters", {}).items():
+            chars[name] = {**chars.get(name, {}), **v}
+        return cls(scenes=scenes, base_dir=p.parent.resolve(), characters=chars, **data)
 
     def resolve(self, path: str) -> str:
         q = Path(path)

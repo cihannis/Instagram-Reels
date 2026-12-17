@@ -1,0 +1,49 @@
+{
+  "hook": "Gökyüzü neden mavi?",
+  "tts_mode": "single",
+  "pause": 0.4,
+  "words_per_caption": 3,
+  "caption_position": "bottom",
+  "scenes": [
+    {
+      "speaker": "Can",
+      "text": "Merhaba, ben Can! Bugün aklıma çok ilginç bir soru takıldı.",
+      "setting": "room",
+      "cast": [{"name": "Can", "action": "walk_in", "pose": "wave", "mood": "happy"}]
+    },
+    {
+      "speaker": "Can",
+      "text": "Gökyüzü neden mavi? Neden yeşil ya da mor değil?",
+      "setting": "meadow",
+      "cast": [{"name": "Can", "pose": "point", "mood": "surprised"}],
+      "transition": "circleopen"
+    },
+    {
+      "speaker": "Bilge",
+      "text": "Güzel soru Can! Güneş ışığı aslında birçok rengin karışımıdır.",
+      "setting": "meadow",
+      "cast": [{"name": "Can", "mood": "happy"}, {"name": "Bilge", "action": "walk_in"}],
+      "props": ["sparkles"]
+    },
+    {
+      "speaker": "Bilge",
+      "text": "Bu ışık havaya çarpınca, en çok mavi renk her yöne saçılır. O yüzden gökyüzünü mavi görürüz.",
+      "setting": "meadow",
+      "cast": [{"name": "Can", "mood": "surprised"}, "Bilge"]
+    },
+    {
+      "speaker": "Can",
+      "text": "Vay be! Yani gökyüzü kocaman bir ışık oyunu!",
+      "setting": "meadow",
+      "cast": [{"name": "Can", "pose": "cheer", "action": "jump", "mood": "excited"}, {"name": "Bilge", "mood": "happy"}],
+      "props": ["sparkles"]
+    },
+    {
+      "speaker": "Can",
+      "text": "Sen de merak ettiklerini yorumlara yaz, bir sonraki videoda birlikte öğrenelim!",
+      "setting": "meadow",
+      "cast": [{"name": "Can", "pose": "wave", "action": "dance", "mood": "excited"}, {"name": "Bilge", "pose": "wave", "mood": "happy"}],
+      "props": ["confetti"]
+    }
+  ]
+}
