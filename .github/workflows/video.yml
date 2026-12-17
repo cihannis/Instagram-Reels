@@ -8,6 +8,9 @@ on:
         default: "examples/cizgi_film.json"
         required: true
 
+permissions:
+  contents: write
+
 jobs:
   render:
     runs-on: ubuntu-latest
@@ -29,9 +32,13 @@ jobs:
           name=$(basename "$SENARYO" .json)
           python -m reels make "$SENARYO" -o "output/$name.mp4"
 
-      - name: Videoyu yükle
-        uses: actions/upload-artifact@v4
-        with:
-          name: reels-video
-          path: output/*.mp4
-          retention-days: 14
+      - name: Videoyu MP4 olarak yayınla (Releases)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SENARYO: ${{ inputs.senaryo }}
+        run: |
+          name=$(basename "$SENARYO" .json)
+          gh release create "video-${{ github.run_number }}" output/*.mp4 \
+            --target "${{ github.sha }}" \
+            --title "$name #${{ github.run_number }}" \
+            --notes "Senaryo: $SENARYO"
