@@ -67,8 +67,9 @@ python -m reels make examples/cizgi_film.json -o output/cizgi_film.mp4
 | Alan | Açıklama |
 |---|---|
 | `characters` | `{"Ad": {"kind": "fox", "color": "#F97316", "accessory": "scarf", "voice": "Puck", "style": "..."}}` |
-| `kind` | `fox`, `cat`, `dog`, `bear`, `rabbit`, `owl`, `penguin`, `frog`, `blob` |
-| `accessory` | `scarf`, `bowtie`, `glasses`, `hat`, `bow`, `crown` |
+| `kind` | `child` (insan çocuk), `fox`, `cat`, `dog`, `bear`, `rabbit`, `owl`, `penguin`, `frog`, `blob` |
+| `accessory` | `scarf`, `bowtie`, `glasses`, `hat`, `bow`, `crown`, `cape`, `mask`, `headband`, `backpack`, `badge`; birden fazla ve renkli: `"cape:#2563EB+badge"` |
+| çocuk (`child`) | `color` = ten rengi; `hair`, `hair_style` (`short`, `curly`, `spiky`, `bob`, `ponytail`, `pigtails`, `long`), `shirt`, `pants`, `shoes`, `outfit` (`tshirt`, `dress`, `hoodie`), `freckles` |
 | sahne `setting` | `meadow`, `forest`, `night`, `beach`, `city`, `space`, `room` |
 | sahne `cast` | Sahnedeki karakterler: `"Pıtırcık"` ya da `{"name": "Pıtırcık", "mood": "...", "action": "...", "pose": "..."}` |
 | `mood` | `happy`, `neutral`, `excited`, `surprised`, `sad`, `angry`, `sleepy` (boşsa konuşan mutlu) |

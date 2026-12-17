@@ -122,7 +122,9 @@ def _scene_clip(proj: Project, scene: Scene, idx: int, work: Path, extra: float 
                          "color": entry.get("color") or c.get("color", cartoon.DEFAULT_COLORS.get(kind, "#22C55E")),
                          "accessory": entry.get("accessory", c.get("accessory", "")),
                          "mood": entry.get("mood") or c.get("mood"),
-                         "action": entry.get("action"), "pose": entry.get("pose")})
+                         "action": entry.get("action"), "pose": entry.get("pose"),
+                         "extra": tuple(sorted((k, v) for k, v in {**c, **entry}.items()
+                                               if k in cartoon.CHILD_DEFAULTS))})
         return cartoon.render_scene(out, duration=scene.duration, audio=scene.audio,
                                     setting=scene.setting or "meadow", cast=cast,
                                     speaker=scene.speaker, props=scene.props, seed=idx * 7 + 1,
