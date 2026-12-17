@@ -57,6 +57,8 @@ class Project:
     highlight_color: str = "#FFD60A"
     tts_mode: str = "per_scene"  # per_scene | single (tüm video tek istek: ücretsiz kota dostu)
     karaoke: bool = True  # altyazıda kelimeler söylendikçe renklenir
+    max_duration: float = 62.0  # aşılırsa ses en fazla %15 hızlandırılır
+    instagram: dict = field(default_factory=dict)  # {"caption": ..., "hashtags": [...]} (videoya etkisi yok)
     transition: str = "fade"
     transition_duration: float = 0.35
     characters: dict = field(default_factory=dict)  # ad -> {voice, style, look}
@@ -78,6 +80,11 @@ class Project:
         chars = {name: dict(v) for name, v in shared.items()}
         for name, v in data.pop("characters", {}).items():
             chars[name] = {**chars.get(name, {}), **v}
+        known = set(cls.__dataclass_fields__)
+        extra = [k for k in data if k not in known]
+        if extra:
+            print(f"Uyarı: bilinmeyen alanlar yok sayıldı: {', '.join(extra)}")
+        data = {k: v for k, v in data.items() if k in known}
         return cls(scenes=scenes, base_dir=p.parent.resolve(), characters=chars, **data)
 
     def resolve(self, path: str) -> str:
@@ -353,6 +360,20 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
                 log(f"[{i}/{len(proj.scenes)}] Ses önbellekten{who}: {sc.text[:50]}…")
     for sc in proj.scenes:
         sc.duration = tts.wav_duration(sc.audio) + proj.pause
+
+    # süre sınırı: biraz uzunsa sesi fark ettirmeden hızlandır
+    total = sum(sc.duration for sc in proj.scenes)
+    if total > proj.max_duration:
+        factor = total / proj.max_duration
+        if factor <= 1.15:
+            log(f"Süre {total:.1f}s > {proj.max_duration:.0f}s: ses {factor:.2f}x hızlandırılıyor")
+            for i, sc in enumerate(proj.scenes):
+                fast = str(work_dir / f"fast_{i:03d}.wav")
+                run(["ffmpeg", "-y", "-i", sc.audio, "-filter:a", f"atempo={factor:.4f}", fast])
+                sc.audio = fast
+                sc.duration = tts.wav_duration(fast) + proj.pause
+        else:
+            log(f"UYARI: video {total:.1f}s, sınır {proj.max_duration:.0f}s. Metni kısaltın.")
 
     # 2) Sahne videoları (paralel); geçiş için her sahne (sonuncusu hariç) biraz uzun çizilir
     T = proj.transition_duration

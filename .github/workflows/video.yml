@@ -5,8 +5,12 @@ on:
     inputs:
       senaryo:
         description: "Senaryo dosyası"
-        default: "examples/cizgi_film.json"
+        default: "bolumler/001-gokyuzu-neden-mavi.json"
         required: true
+      sessiz:
+        description: "Test: Gemini kullanmadan sessiz üret"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -14,7 +18,7 @@ permissions:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -36,9 +40,20 @@ jobs:
           PYTHONUNBUFFERED: "1"
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SENARYO: ${{ inputs.senaryo }}
+          SESSIZ: ${{ inputs.sessiz }}
         run: |
           name=$(basename "$SENARYO" .json)
-          python -m reels make "$SENARYO" -o "output/$name.mp4"
+          flag=""
+          if [ "$SESSIZ" = "true" ]; then flag="--dry-run"; fi
+          python -m reels make "$SENARYO" -o "output/$name.mp4" $flag
+          python - <<'PY'
+          import json, os
+          d = json.load(open(os.environ["SENARYO"], encoding="utf-8"))
+          ig = d.get("instagram", {})
+          text = ig.get("caption", "")
+          tags = " ".join("#" + t.lstrip("#") for t in ig.get("hashtags", []))
+          open("notes.md", "w", encoding="utf-8").write((text + "\n\n" + tags).strip() + "\n")
+          PY
 
       - name: Seslendirme önbelleğini kaydet (hata olsa bile)
         if: always()
@@ -51,9 +66,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SENARYO: ${{ inputs.senaryo }}
+          SESSIZ: ${{ inputs.sessiz }}
         run: |
           name=$(basename "$SENARYO" .json)
-          gh release create "video-${{ github.run_number }}" output/*.mp4 \
-            --target "${{ github.sha }}" \
-            --title "$name #${{ github.run_number }}" \
-            --notes "Senaryo: $SENARYO"
+          tag="video-${{ github.run_number }}"
+          title="$name #${{ github.run_number }}"
+          if [ "$SESSIZ" = "true" ]; then title="TEST $title"; fi
+          gh release create "$tag" output/*.mp4 \
+            --target "${{ github.sha }}" --title "$title" --notes-file notes.md

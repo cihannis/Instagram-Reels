@@ -1,0 +1,40 @@
+{
+  "hook": "Gökyüzü neden mavi?",
+  "tts_mode": "single",
+  "pause": 0.3,
+  "words_per_caption": 3,
+  "caption_position": "bottom",
+  "max_duration": 62,
+  "instagram": {
+    "caption": "Gökyüzü neden mavi, gün batımı neden turuncu? Can bugün bunu Bilge'ye sordu! 🌤️ Sen ne merak ediyorsun? Yorumlara yaz, bir sonraki bölümde birlikte öğrenelim!",
+    "hashtags": ["CanMerakEdiyor", "bilim", "çocuklaiçin", "eğitici", "merak", "gökyüzü", "çizgifilm", "reels", "keşfet", "bunlarıbiliyormuydun"]
+  },
+  "scenes": [
+    {"speaker": "Can", "text": "Gökyüzü neden mavi? Cevabı beni çok şaşırttı!",
+     "setting": "meadow", "cast": [{"name": "Can", "pose": "point", "mood": "surprised", "action": "jump"}]},
+    {"speaker": "Can", "text": "Merhaba, ben Can! Bugün bu soruyu Bilge'ye sordum.",
+     "setting": "room", "cast": [{"name": "Can", "pose": "wave", "mood": "happy"}], "transition": "circleopen"},
+    {"speaker": "Bilge", "text": "Çok güzel bir soru Can! Önce sana bir sır vereyim.",
+     "setting": "forest", "cast": [{"name": "Can", "mood": "happy"}, {"name": "Bilge", "action": "walk_in"}]},
+    {"speaker": "Bilge", "text": "Güneşin beyaz görünen ışığı, aslında gökkuşağının bütün renklerinden oluşur.",
+     "setting": "forest", "cast": ["Can", "Bilge"], "props": ["sparkles"]},
+    {"speaker": "Can", "text": "Ne? Yani güneş ışığının içinde kırmızı, sarı, yeşil, mavi, hepsi mi var?",
+     "setting": "forest", "cast": [{"name": "Can", "mood": "surprised", "action": "jump"}, "Bilge"]},
+    {"speaker": "Bilge", "text": "Evet! Bu ışık havaya çarpınca, mavi ışık her yöne diğer renklerden çok daha fazla saçılır.",
+     "setting": "meadow", "cast": [{"name": "Can", "mood": "neutral"}, {"name": "Bilge", "pose": "point"}],
+     "transition": "slideleft"},
+    {"speaker": "Bilge", "text": "Gökyüzünün neresine bakarsan bak, bu saçılan mavi ışık gözüne gelir.",
+     "setting": "meadow", "cast": [{"name": "Can", "mood": "excited"}, "Bilge"], "props": ["sparkles"]},
+    {"speaker": "Can", "text": "Peki akşamları gökyüzü neden turuncu oluyor?",
+     "setting": "beach", "cast": [{"name": "Can", "mood": "surprised", "pose": "point"}, "Bilge"],
+     "transition": "circleopen"},
+    {"speaker": "Bilge", "text": "Akşam güneş ışığı havada çok daha uzun yol alır. Mavi yolda saçılıp kaybolur, geriye turuncu ve kırmızı kalır.",
+     "setting": "beach", "cast": [{"name": "Can", "mood": "neutral"}, "Bilge"]},
+    {"speaker": "Can", "text": "Vay be! Gökyüzü kocaman bir ışık şovuymuş!",
+     "setting": "meadow", "cast": [{"name": "Can", "pose": "cheer", "action": "jump", "mood": "excited"}, {"name": "Bilge", "mood": "happy"}],
+     "props": ["confetti"]},
+    {"speaker": "Can", "text": "Sen ne merak ediyorsun? Yorumlara yaz, bir sonraki bölümde birlikte öğrenelim!",
+     "setting": "meadow", "cast": [{"name": "Can", "pose": "wave", "action": "dance", "mood": "excited"}, {"name": "Bilge", "pose": "wave", "mood": "happy"}],
+     "props": ["hearts"]}
+  ]
+}
