@@ -13,7 +13,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from . import cartoon, images, tts
+from . import cartoon, tts
 
 W, H, FPS = 1080, 1920, 30
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
@@ -27,7 +27,6 @@ class Scene:
     background: str = "gradient:#1e1b4b,#7c3aed"
     style: str | None = None
     caption: str | None = None  # ekranda farklı yazı göstermek için
-    image_prompt: str | None = None  # Gemini ile çizgi film görseli üret
     speaker: str | None = None  # characters içindeki karakter adı
     voice: str | None = None
     motion: str | None = None  # zoom-in, zoom-out, pan-left, pan-right, shake
@@ -55,11 +54,7 @@ class Project:
     caption_position: str = "center"  # center | bottom
     highlight_color: str = "#FFD60A"
     tts_mode: str = "per_scene"  # per_scene | single (tüm video tek istek: ücretsiz kota dostu)
-    art_style: str = images.DEFAULT_ART_STYLE
-    image_model: str = images.DEFAULT_MODEL
     characters: dict = field(default_factory=dict)  # ad -> {voice, style, look}
-    reference_images: list = field(default_factory=list)
-    consistent_characters: bool = True
     base_dir: Path = field(default_factory=Path.cwd)
     dry_run: bool = False
 
@@ -112,7 +107,7 @@ def _scene_clip(proj: Project, scene: Scene, idx: int, work: Path) -> str:
     enc = ["-r", str(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "20",
            "-pix_fmt", "yuv420p", "-an", out]
 
-    if (scene.setting or scene.cast) and not scene.image_prompt:
+    if scene.setting or scene.cast:
         cast = []
         for name in scene.cast:
             c = proj.characters.get(name, {})
@@ -331,28 +326,6 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
                 log(f"[{i}/{len(proj.scenes)}] Ses önbellekten{who}: {sc.text[:50]}…")
     for sc in proj.scenes:
         sc.duration = tts.wav_duration(sc.audio) + proj.pause
-
-    # 1b) Çizgi film görselleri (önbellekli)
-    img_cache = os.path.join(os.path.dirname(cache_dir) or ".", "images")
-    os.makedirs(img_cache, exist_ok=True)
-    gen = images.placeholder if dry_run else images.generate
-    looks = "; ".join(f"{n}: {c['look']}" for n, c in proj.characters.items() if c.get("look")) or None
-    refs = [proj.resolve(r) for r in proj.reference_images]
-    for i, sc in enumerate(proj.scenes, 1):
-        if not sc.image_prompt:
-            continue
-        key = hashlib.sha1(json.dumps([sc.image_prompt, proj.art_style, looks, refs,
-                                       proj.image_model, dry_run]).encode()).hexdigest()[:16]
-        path = os.path.join(img_cache, f"{key}.png")
-        if not os.path.exists(path):
-            log(f"[{i}/{len(proj.scenes)}] Görsel çiziliyor: {sc.image_prompt[:50]}…")
-            gen(sc.image_prompt, path, art_style=proj.art_style, characters=looks,
-                references=refs[:3], model=proj.image_model)
-        else:
-            log(f"[{i}/{len(proj.scenes)}] Görsel önbellekten")
-        sc.background = os.path.abspath(path)
-        if proj.consistent_characters and not refs and not dry_run:
-            refs = [os.path.abspath(path)]  # ilk görsel sonrakiler için karakter referansı
 
     # 2) Sahne videoları
     clips = []

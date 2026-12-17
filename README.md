@@ -86,8 +86,5 @@ ses sessizlik aralarından sahnelere bölünür. Varsayılan `per_scene` her sah
 - **Ses:** Gemini TTS, AI Studio'nun ücretsiz katmanından (faturalandırma açmadan) alınan anahtarla
   günlük limit dahilinde kullanılır. Güncel limitler: https://ai.dev/rate-limit. Sesler `.cache/tts`
   içinde saklanır; videoyu tekrar üretmek kota harcamaz.
-- **İsteğe bağlı, ücretli:** Sahneye `image_prompt` yazarsanız görsel Gemini ile üretilir
-  (`art_style`, `look`, `reference_images`, `consistent_characters`, `motion`, `image_model`).
-  Bu özellik genelde faturalandırma gerektirir; ücretsiz ilerlemek için kullanmayın.
 
 Yollar senaryo dosyasının bulunduğu klasöre göredir. Not: varsayılan font emoji içermez.
