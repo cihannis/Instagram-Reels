@@ -1,0 +1,37 @@
+name: Reels videosu üret
+
+on:
+  workflow_dispatch:
+    inputs:
+      senaryo:
+        description: "Senaryo dosyası"
+        default: "examples/cizgi_film.json"
+        required: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kurulum
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg fonts-dejavu-core
+          pip install -q -r requirements.txt
+
+      - name: Video üret
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SENARYO: ${{ inputs.senaryo }}
+        run: |
+          name=$(basename "$SENARYO" .json)
+          python -m reels make "$SENARYO" -o "output/$name.mp4"
+
+      - name: Videoyu yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: reels-video
+          path: output/*.mp4
+          retention-days: 14
