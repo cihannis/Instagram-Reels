@@ -24,6 +24,13 @@ jobs:
           sudo apt-get install -y -q ffmpeg fonts-dejavu-core
           pip install -q -r requirements.txt
 
+      - name: Seslendirme önbelleği
+        uses: actions/cache@v4
+        with:
+          path: .cache/tts
+          key: tts-${{ github.run_id }}
+          restore-keys: tts-
+
       - name: Video üret
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

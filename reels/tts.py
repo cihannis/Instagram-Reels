@@ -12,6 +12,16 @@ import wave
 API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 DEFAULT_MODEL = os.environ.get("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
 SAMPLE_RATE = 24000  # Gemini TTS: 24 kHz, 16-bit, mono PCM
+# Ücretsiz katman dakikada ~3 istek veriyor: istekler arasında en az bu kadar saniye beklenir.
+MIN_INTERVAL = float(os.environ.get("GEMINI_TTS_MIN_INTERVAL", "21"))
+_last_request = 0.0
+
+
+def _retry_delay(detail: str) -> float | None:
+    """Google'ın 429 yanıtındaki önerilen bekleme süresini ("retryDelay": "41s") okur."""
+    import re
+    m = re.search(r'"retryDelay":\s*"(\d+(?:\.\d+)?)s"', detail)
+    return float(m.group(1)) if m else None
 
 
 def _write_wav(path: str, pcm: bytes, rate: int = SAMPLE_RATE) -> None:
@@ -23,8 +33,9 @@ def _write_wav(path: str, pcm: bytes, rate: int = SAMPLE_RATE) -> None:
 
 
 def synthesize(text: str, out_path: str, *, voice: str = "Kore", style: str | None = None,
-               model: str = DEFAULT_MODEL, api_key: str | None = None, retries: int = 4) -> str:
+               model: str = DEFAULT_MODEL, api_key: str | None = None, retries: int = 8) -> str:
     """`text`i Gemini TTS ile seslendirip `out_path` (WAV) olarak kaydeder."""
+    global _last_request
     api_key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY ortam değişkeni tanımlı değil.")
@@ -46,6 +57,11 @@ def synthesize(text: str, out_path: str, *, voice: str = "Kore", style: str | No
 
     last_err: Exception | None = None
     for attempt in range(retries):
+        wait = _last_request + MIN_INTERVAL - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        _last_request = time.time()
+        delay = min(60.0, 2 ** attempt * 2)
         try:
             with urllib.request.urlopen(req, timeout=180) as resp:
                 data = json.load(resp)
@@ -58,13 +74,18 @@ def synthesize(text: str, out_path: str, *, voice: str = "Kore", style: str | No
             _write_wav(out_path, pcm, rate)
             return out_path
         except urllib.error.HTTPError as e:
-            detail = e.read().decode(errors="replace")[:500]
-            last_err = RuntimeError(f"Gemini TTS HTTP {e.code}: {detail}")
+            detail = e.read().decode(errors="replace")
+            last_err = RuntimeError(f"Gemini TTS HTTP {e.code}: {detail[:600]}")
             if e.code not in (429, 500, 502, 503, 504):
                 break
+            if "PerDay" in detail:  # günlük kota bitti: beklemek işe yaramaz
+                raise RuntimeError("Gemini TTS günlük ücretsiz kotası doldu, yarın tekrar deneyin.") from e
+            if e.code == 429:
+                delay = (_retry_delay(detail) or 30.0) + 2
+                print(f"  Dakikalık kota doldu, {delay:.0f} sn bekleniyor…", flush=True)
         except (urllib.error.URLError, KeyError, IndexError, TimeoutError) as e:
             last_err = e
-        time.sleep(2 ** attempt * 2)
+        time.sleep(delay)
     raise RuntimeError(f"Seslendirme başarısız: {last_err}")
 
 
