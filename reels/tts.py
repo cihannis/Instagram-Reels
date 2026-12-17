@@ -32,7 +32,15 @@ def _write_wav(path: str, pcm: bytes, rate: int = SAMPLE_RATE) -> None:
         w.writeframes(pcm)
 
 
-def synthesize(text: str, out_path: str, *, voice: str = "Kore", style: str | None = None,
+def _speech_config(voice: str | dict) -> dict:
+    if isinstance(voice, dict):  # çok konuşmacılı: {"Etiket": "SesAdı", ...} (en fazla 2)
+        return {"multiSpeakerVoiceConfig": {"speakerVoiceConfigs": [
+            {"speaker": spk, "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": v}}}
+            for spk, v in voice.items()]}}
+    return {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}
+
+
+def synthesize(text: str, out_path: str, *, voice: str | dict = "Kore", style: str | None = None,
                model: str = DEFAULT_MODEL, api_key: str | None = None, retries: int = 8) -> str:
     """`text`i Gemini TTS ile seslendirip `out_path` (WAV) olarak kaydeder."""
     global _last_request
@@ -45,7 +53,7 @@ def synthesize(text: str, out_path: str, *, voice: str = "Kore", style: str | No
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
-            "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
+            "speechConfig": _speech_config(voice),
         },
     }
     req = urllib.request.Request(
@@ -78,8 +86,10 @@ def synthesize(text: str, out_path: str, *, voice: str = "Kore", style: str | No
             last_err = RuntimeError(f"Gemini TTS HTTP {e.code}: {detail[:600]}")
             if e.code not in (429, 500, 502, 503, 504):
                 break
-            if "PerDay" in detail:  # günlük kota bitti: beklemek işe yaramaz
-                raise RuntimeError("Gemini TTS günlük ücretsiz kotası doldu, yarın tekrar deneyin.") from e
+            if e.code == 429 and "PerDay" in detail and "PerMinute" not in detail:
+                # günlük kota bitti: beklemek işe yaramaz
+                raise RuntimeError("Gemini TTS günlük ücretsiz kotası doldu, yarın tekrar deneyin.\n"
+                                   + detail[:800]) from e
             if e.code == 429:
                 delay = (_retry_delay(detail) or 30.0) + 2
                 print(f"  Dakikalık kota doldu, {delay:.0f} sn bekleniyor…", flush=True)
@@ -99,3 +109,49 @@ def synthesize_silent(text: str, out_path: str, **_: object) -> str:
 def wav_duration(path: str) -> float:
     with wave.open(path, "rb") as w:
         return w.getnframes() / float(w.getframerate())
+
+
+def split_on_silences(wav_path: str, weights: list[float], out_paths: list[str],
+                      window: float = 1.5) -> list[str]:
+    """Tek parça seslendirmeyi sahnelere böler.
+
+    Sınırlar önce metin uzunluğuna göre tahmin edilir, sonra ±`window` sn içindeki
+    en uzun sessizliğin ortasına kaydırılır.
+    """
+    import numpy as np
+    with wave.open(wav_path, "rb") as w:
+        params = w.getparams()
+        a = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16)
+    rate = params.framerate
+    hop = int(rate * 0.02)
+    n = len(a) // hop
+    rms = np.sqrt(np.mean(a[: n * hop].astype(np.float32).reshape(n, hop) ** 2, axis=1))
+    silent = rms < max(150.0, float(np.percentile(rms, 90)) * 0.06)
+
+    total = sum(weights)
+    cuts, acc = [0], 0.0
+    for wgt in weights[:-1]:
+        acc += wgt
+        guess = int(n * acc / total)
+        lo, hi = max(cuts[-1] + 1, guess - int(window / 0.02)), min(n - 1, guess + int(window / 0.02))
+        best, best_len, i = guess, 0, lo
+        while i <= hi:  # aralıktaki en uzun sessiz bölgeyi bul
+            if silent[i]:
+                j = i
+                while j + 1 <= hi and silent[j + 1]:
+                    j += 1
+                ln = j - i + 1
+                if ln > best_len or (ln == best_len and abs((i + j) // 2 - guess) < abs(best - guess)):
+                    best, best_len = (i + j) // 2, ln
+                i = j + 1
+            else:
+                i += 1
+        cuts.append(max(cuts[-1] + 1, best))
+    cuts.append(n)
+
+    for k, out in enumerate(out_paths):
+        seg = a[cuts[k] * hop: (cuts[k + 1] * hop if k + 1 < len(out_paths) else len(a))]
+        with wave.open(out, "wb") as o:
+            o.setparams(params)
+            o.writeframes(seg.tobytes())
+    return out_paths

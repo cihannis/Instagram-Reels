@@ -24,8 +24,8 @@ jobs:
           sudo apt-get install -y -q ffmpeg fonts-dejavu-core
           pip install -q -r requirements.txt
 
-      - name: Seslendirme önbelleği
-        uses: actions/cache@v4
+      - name: Seslendirme önbelleğini geri yükle
+        uses: actions/cache/restore@v4
         with:
           path: .cache/tts
           key: tts-${{ github.run_id }}
@@ -33,11 +33,19 @@ jobs:
 
       - name: Video üret
         env:
+          PYTHONUNBUFFERED: "1"
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SENARYO: ${{ inputs.senaryo }}
         run: |
           name=$(basename "$SENARYO" .json)
           python -m reels make "$SENARYO" -o "output/$name.mp4"
+
+      - name: Seslendirme önbelleğini kaydet (hata olsa bile)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/tts
+          key: tts-${{ github.run_id }}
 
       - name: Videoyu MP4 olarak yayınla (Releases)
         env:

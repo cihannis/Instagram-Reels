@@ -1,54 +1,91 @@
 {
-  "voice": "Aoede",
-  "style": "Çocuklara masal anlatan sıcak, sevecen ve canlı bir anlatıcı gibi Türkçe söyle",
+  "voice": "Charon",
   "hook": "Tilki Pıtırcık ve Kayıp Yıldız",
   "pause": 0.4,
   "words_per_caption": 3,
   "caption_position": "bottom",
   "characters": {
-    "Anlatıcı": { "voice": "Aoede" },
     "Pıtırcık": {
-      "kind": "fox", "color": "#F97316", "accessory": "scarf",
+      "kind": "fox",
+      "color": "#F97316",
+      "accessory": "scarf",
       "voice": "Puck",
       "style": "Meraklı, heyecanlı, küçük bir çocuk sesiyle, hızlı ve neşeli söyle"
     },
     "Bilge": {
-      "kind": "owl", "color": "#8B5E3C", "accessory": "glasses",
+      "kind": "owl",
+      "color": "#8B5E3C",
+      "accessory": "glasses",
       "voice": "Charon",
-      "style": "Yaşlı, bilge, yavaş ve tatlı bir dede sesiyle söyle"
+      "style": "Yaşlı, bilge, sıcak ve sevecen bir dede gibi, çocuklara masal anlatır gibi Türkçe söyle"
     }
   },
   "scenes": [
     {
-      "speaker": "Anlatıcı",
+      "speaker": "Bilge",
       "text": "Bir zamanlar, yemyeşil bir ormanda Pıtırcık adında meraklı küçük bir tilki yaşardı.",
-      "setting": "forest", "cast": ["Pıtırcık"], "props": ["sparkles"]
+      "setting": "forest",
+      "cast": [
+        "Pıtırcık"
+      ],
+      "props": [
+        "sparkles"
+      ]
     },
     {
       "speaker": "Pıtırcık",
       "text": "Aaa! Gökyüzünden bir yıldız düştü! Hemen bulmalıyım!",
-      "setting": "night", "cast": ["Pıtırcık"], "props": ["shooting_star"]
-    },
-    {
-      "speaker": "Anlatıcı",
-      "text": "Pıtırcık ağaçların arasından koşa koşa, bilge baykuşun yanına gitti.",
-      "setting": "night", "cast": ["Pıtırcık", "Bilge"]
+      "setting": "night",
+      "cast": [
+        "Pıtırcık"
+      ],
+      "props": [
+        "shooting_star"
+      ]
     },
     {
       "speaker": "Bilge",
-      "text": "Sakin ol küçüğüm. Yıldızlar kaybolmaz, sadece onları kalbiyle arayanlara görünür.",
-      "setting": "night", "cast": ["Pıtırcık", "Bilge"]
+      "text": "Pıtırcık ağaçların arasından koşa koşa, bilge baykuşun yanına gitti.",
+      "setting": "night",
+      "cast": [
+        "Pıtırcık",
+        "Bilge"
+      ]
     },
     {
-      "speaker": "Anlatıcı",
+      "speaker": "Bilge",
+      "text": "Sakin ol küçüğüm. Yıldızlar kaybolmaz; sadece onları kalbiyle arayanlara görünür.",
+      "setting": "night",
+      "cast": [
+        "Pıtırcık",
+        "Bilge"
+      ]
+    },
+    {
+      "speaker": "Bilge",
       "text": "Pıtırcık gözlerini kapadı ve küçük yıldız, avucunda parıl parıl parlamaya başladı.",
-      "setting": "night", "cast": ["Pıtırcık", "Bilge"], "props": ["star", "sparkles"]
+      "setting": "night",
+      "cast": [
+        "Pıtırcık",
+        "Bilge"
+      ],
+      "props": [
+        "star",
+        "sparkles"
+      ]
     },
     {
       "speaker": "Pıtırcık",
       "text": "Sen de bu akşam bir dilek tut! Yeni masallar için takipte kal!",
-      "style": "Neşeli ve davetkar bir tonla söyle",
-      "setting": "meadow", "cast": ["Pıtırcık", "Bilge"], "props": ["hearts"]
+      "setting": "meadow",
+      "cast": [
+        "Pıtırcık",
+        "Bilge"
+      ],
+      "props": [
+        "hearts"
+      ]
     }
-  ]
+  ],
+  "tts_mode": "single"
 }

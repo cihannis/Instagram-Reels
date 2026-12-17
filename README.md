@@ -74,6 +74,12 @@ python -m reels make examples/cizgi_film.json -o output/cizgi_film.mp4
 | sahne `speaker` | Repliği söyleyen karakter: onun sesi kullanılır, ağzı oynar. Anlatıcı sahnede olmayabilir |
 | sahne `props` | `star`, `shooting_star`, `sparkles`, `hearts`, `rain`, `snow`, `confetti` |
 
+### Ücretsiz kota için: `"tts_mode": "single"`
+
+Gemini TTS ücretsiz katmanında dakikalık ve günlük istek sınırı çok düşüktür. `"tts_mode": "single"`
+ile tüm video **tek istekte** seslendirilir (en fazla 2 farklı ses, ör. anlatıcı + bir karakter),
+ses sessizlik aralarından sahnelere bölünür. Varsayılan `per_scene` her sahne için ayrı istek atar.
+
 ### Maliyet
 
 - **Görüntü:** tamamen yerel, ücretsiz.

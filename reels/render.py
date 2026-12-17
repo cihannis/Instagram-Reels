@@ -54,6 +54,7 @@ class Project:
     words_per_caption: int = 4
     caption_position: str = "center"  # center | bottom
     highlight_color: str = "#FFD60A"
+    tts_mode: str = "per_scene"  # per_scene | single (tüm video tek istek: ücretsiz kota dostu)
     art_style: str = images.DEFAULT_ART_STYLE
     image_model: str = images.DEFAULT_MODEL
     characters: dict = field(default_factory=dict)  # ad -> {voice, style, look}
@@ -245,6 +246,58 @@ def _concat_audio(proj: Project, out: str) -> str:
     return out
 
 
+# ---------- Tek istekte seslendirme ----------
+
+def _label(name: str) -> str:
+    tr = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
+    return re.sub(r"[^A-Za-z0-9]", "", name.translate(tr)) or "Speaker"
+
+
+def _single_request_tts(proj: Project, synth, cache_dir: str, work_dir: Path, voice_of,
+                        dry_run: bool, log) -> None:
+    """Tüm videoyu tek Gemini isteğiyle seslendirir (en fazla 2 farklı ses), sonra sahnelere böler."""
+    voices = [voice_of(sc) for sc in proj.scenes]
+    distinct = list(dict.fromkeys(v for v, _ in voices))
+    if len(distinct) > 2:
+        raise ValueError(f"tts_mode=single en fazla 2 farklı sesle çalışır, senaryoda {len(distinct)} var: "
+                         f"{', '.join(distinct)}. Bir karakterin sesini diğeriyle aynı yapın.")
+
+    if len(distinct) == 1:
+        style = proj.style or voices[0][1]
+        text = "\n\n".join(sc.text for sc in proj.scenes)
+        prompt_style = (f"{style}. Her paragraftan sonra kısa bir duraklama yap" if style
+                        else "Her paragraftan sonra kısa bir duraklama yap")
+        voice_arg: str | dict = distinct[0]
+    else:
+        labels: dict[str, str] = {}
+        for sc, (v, _) in zip(proj.scenes, voices):
+            labels.setdefault(v, _label(sc.speaker or v))
+        if len(set(labels.values())) < 2:
+            labels = {v: f"{lbl}{k + 1}" for k, (v, lbl) in enumerate(labels.items())}
+        notes = []
+        for v, lbl in labels.items():
+            st = next((s for (vv, s) in voices if vv == v and s), None)
+            if st:
+                notes.append(f"{lbl} şöyle konuşur: {st.rstrip('.')}.")
+        text = "\n".join(f"{labels[v]}: {sc.text}" for sc, (v, _) in zip(proj.scenes, voices))
+        prompt_style = ("Aşağıdaki Türkçe konuşmayı seslendir, her replikten sonra kısa bir duraklama yap. "
+                        + " ".join(notes) + " Konuşma").strip()
+        voice_arg = {lbl: v for v, lbl in labels.items()}
+
+    key = hashlib.sha1(json.dumps([text, voice_arg, prompt_style, proj.model, dry_run],
+                                  ensure_ascii=False).encode()).hexdigest()[:16]
+    full = os.path.join(cache_dir, f"full_{key}.wav")
+    if not os.path.exists(full):
+        log(f"Tüm video tek istekte seslendiriliyor ({len(proj.scenes)} sahne, {len(distinct)} ses)…")
+        synth(text, full, voice=voice_arg, style=prompt_style, model=proj.model)
+    else:
+        log("Seslendirme önbellekten")
+    outs = [str(work_dir / f"voice_{i:03d}.wav") for i in range(len(proj.scenes))]
+    tts.split_on_silences(full, [len(sc.text) + 8 for sc in proj.scenes], outs)
+    for sc, o in zip(proj.scenes, outs):
+        sc.audio = o
+
+
 # ---------- Ana akış ----------
 
 def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: bool = False,
@@ -258,18 +311,25 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
     work_dir.mkdir(parents=True, exist_ok=True)
 
     # 1) Seslendirme (önbellekli: aynı metin tekrar ücretlendirilmez)
-    for i, sc in enumerate(proj.scenes, 1):
+    def voice_of(sc: Scene) -> tuple[str, str | None]:
         char = proj.characters.get(sc.speaker or "", {})
-        voice = sc.voice or char.get("voice") or proj.voice
-        style = sc.style or char.get("style") or proj.style
-        key = hashlib.sha1(json.dumps([sc.text, voice, style, proj.model, dry_run]).encode()).hexdigest()[:16]
-        sc.audio = os.path.join(cache_dir, f"{key}.wav")
-        who = f" ({sc.speaker}/{voice})" if sc.speaker else ""
-        if not os.path.exists(sc.audio):
-            log(f"[{i}/{len(proj.scenes)}] Seslendiriliyor{who}: {sc.text[:50]}…")
-            synth(sc.text, sc.audio, voice=voice, style=style, model=proj.model)
-        else:
-            log(f"[{i}/{len(proj.scenes)}] Ses önbellekten{who}: {sc.text[:50]}…")
+        return (sc.voice or char.get("voice") or proj.voice,
+                sc.style or char.get("style") or proj.style)
+
+    if proj.tts_mode == "single":
+        _single_request_tts(proj, synth, cache_dir, work_dir, voice_of, dry_run, log)
+    else:
+        for i, sc in enumerate(proj.scenes, 1):
+            voice, style = voice_of(sc)
+            key = hashlib.sha1(json.dumps([sc.text, voice, style, proj.model, dry_run]).encode()).hexdigest()[:16]
+            sc.audio = os.path.join(cache_dir, f"{key}.wav")
+            who = f" ({sc.speaker}/{voice})" if sc.speaker else ""
+            if not os.path.exists(sc.audio):
+                log(f"[{i}/{len(proj.scenes)}] Seslendiriliyor{who}: {sc.text[:50]}…")
+                synth(sc.text, sc.audio, voice=voice, style=style, model=proj.model)
+            else:
+                log(f"[{i}/{len(proj.scenes)}] Ses önbellekten{who}: {sc.text[:50]}…")
+    for sc in proj.scenes:
         sc.duration = tts.wav_duration(sc.audio) + proj.pause
 
     # 1b) Çizgi film görselleri (önbellekli)
