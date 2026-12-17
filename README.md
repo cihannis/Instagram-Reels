@@ -55,10 +55,10 @@ python -m reels voices                                 # Gemini ses listesi
 
 | `caption_position` | `center` | `center` veya `bottom` (çizgi filmde karakteri kapatmaz) |
 
-## 🎨 Çizgi film modu
+## 🎨 Çizgi film modu (ücretsiz)
 
-Sahnelere `image_prompt` yazınca her sahne için **Gemini** (`gemini-2.5-flash-image`) ile 9:16 çizgi film
-görseli çizilir, görsel kamera hareketiyle canlandırılır. Karakterlere ayrı sesler verilebilir.
+Görsel API'si kullanılmaz: arka planlar ve karakterler bilgisayarınızda çizilir. Konuşan karakterin
+ağzı seslendirmeyle senkron oynar, karakterler göz kırpar ve zıplar. Görseller için **sıfır maliyet**.
 
 ```bash
 python -m reels make examples/cizgi_film.json -o output/cizgi_film.mp4
@@ -66,16 +66,22 @@ python -m reels make examples/cizgi_film.json -o output/cizgi_film.mp4
 
 | Alan | Açıklama |
 |---|---|
-| `art_style` | Tüm görsellere uygulanan çizim tarzı (İngilizce yazmak daha iyi sonuç verir) |
-| `characters` | `{"Ad": {"voice": "Puck", "style": "...", "look": "karakterin görünüşü"}}` |
-| sahne `speaker` | Repliği söyleyen karakter: o karakterin sesi ve tonu kullanılır |
-| sahne `image_prompt` | Sahnenin ne gösterdiği |
-| sahne `motion` | `zoom-in`, `zoom-out`, `pan-left`, `pan-right`, `shake`, `none` (boşsa sırayla) |
-| `reference_images` | Karakter tasarımı için kendi görselleriniz (en fazla 3) |
-| `consistent_characters` | `true` ise ilk sahnenin görseli sonraki sahnelerde referans olur; karakter aynı kalır |
-| `image_model` | `GEMINI_IMAGE_MODEL` ile de değişir |
+| `characters` | `{"Ad": {"kind": "fox", "color": "#F97316", "accessory": "scarf", "voice": "Puck", "style": "..."}}` |
+| `kind` | `fox`, `cat`, `bear`, `rabbit`, `owl`, `blob` |
+| `accessory` | `scarf`, `bowtie`, `glasses`, `hat`, `bow` |
+| sahne `setting` | `meadow`, `forest`, `night`, `beach`, `city`, `space`, `room` |
+| sahne `cast` | Sahnede görünen karakterler (en fazla 3 önerilir) |
+| sahne `speaker` | Repliği söyleyen karakter: onun sesi kullanılır, ağzı oynar. Anlatıcı sahnede olmayabilir |
+| sahne `props` | `star`, `shooting_star`, `sparkles`, `hearts`, `rain`, `snow`, `confetti` |
 
-Görseller `.cache/images` içinde saklanır. Beğenmediğiniz bir sahneyi yeniden çizdirmek için o sahnenin
-`image_prompt`'unu değiştirin. `--dry-run` görsel yerine basit bir yer tutucu çizer.
+### Maliyet
+
+- **Görüntü:** tamamen yerel, ücretsiz.
+- **Ses:** Gemini TTS, AI Studio'nun ücretsiz katmanından (faturalandırma açmadan) alınan anahtarla
+  günlük limit dahilinde kullanılır. Güncel limitler: https://ai.dev/rate-limit. Sesler `.cache/tts`
+  içinde saklanır; videoyu tekrar üretmek kota harcamaz.
+- **İsteğe bağlı, ücretli:** Sahneye `image_prompt` yazarsanız görsel Gemini ile üretilir
+  (`art_style`, `look`, `reference_images`, `consistent_characters`, `motion`, `image_model`).
+  Bu özellik genelde faturalandırma gerektirir; ücretsiz ilerlemek için kullanmayın.
 
 Yollar senaryo dosyasının bulunduğu klasöre göredir. Not: varsayılan font emoji içermez.

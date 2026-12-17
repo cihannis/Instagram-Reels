@@ -5,57 +5,50 @@
   "pause": 0.4,
   "words_per_caption": 3,
   "caption_position": "bottom",
-  "art_style": "Colorful 2D cartoon illustration for kids, bold clean outlines, flat cel shading, warm magical forest at dusk, expressive big-eyed cute animal characters, vertical 9:16 composition, keep the lower-middle area simple for subtitles, no text, no letters, no watermark",
   "characters": {
     "Anlatıcı": { "voice": "Aoede" },
     "Pıtırcık": {
+      "kind": "fox", "color": "#F97316", "accessory": "scarf",
       "voice": "Puck",
-      "style": "Meraklı, heyecanlı, küçük bir çocuk sesiyle, hızlı ve neşeli söyle",
-      "look": "a small cute orange fox cub with a fluffy white-tipped tail, big green eyes and a tiny blue scarf"
+      "style": "Meraklı, heyecanlı, küçük bir çocuk sesiyle, hızlı ve neşeli söyle"
     },
     "Bilge": {
+      "kind": "owl", "color": "#8B5E3C", "accessory": "glasses",
       "voice": "Charon",
-      "style": "Yaşlı, bilge, yavaş ve tatlı bir dede sesiyle söyle",
-      "look": "a round old brown owl with big round glasses and a little red bow tie"
+      "style": "Yaşlı, bilge, yavaş ve tatlı bir dede sesiyle söyle"
     }
   },
   "scenes": [
     {
       "speaker": "Anlatıcı",
       "text": "Bir zamanlar, yemyeşil bir ormanda Pıtırcık adında meraklı küçük bir tilki yaşardı.",
-      "image_prompt": "Wide shot of the little orange fox cub standing happily in a magical green forest clearing at dusk, fireflies around",
-      "motion": "zoom-in"
+      "setting": "forest", "cast": ["Pıtırcık"], "props": ["sparkles"]
     },
     {
       "speaker": "Pıtırcık",
       "text": "Aaa! Gökyüzünden bir yıldız düştü! Hemen bulmalıyım!",
-      "image_prompt": "Close-up of the fox cub looking up amazed, pointing at a glowing shooting star falling behind the trees",
-      "motion": "shake"
+      "setting": "night", "cast": ["Pıtırcık"], "props": ["shooting_star"]
     },
     {
       "speaker": "Anlatıcı",
       "text": "Pıtırcık ağaçların arasından koşa koşa, bilge baykuşun yanına gitti.",
-      "image_prompt": "The fox cub running through the forest path toward a big old tree where the owl sits on a branch",
-      "motion": "pan-right"
+      "setting": "night", "cast": ["Pıtırcık", "Bilge"]
     },
     {
       "speaker": "Bilge",
       "text": "Sakin ol küçüğüm. Yıldızlar kaybolmaz, sadece onları kalbiyle arayanlara görünür.",
-      "image_prompt": "The wise owl on a branch smiling kindly at the fox cub, moonlight behind him",
-      "motion": "zoom-out"
+      "setting": "night", "cast": ["Pıtırcık", "Bilge"]
     },
     {
       "speaker": "Anlatıcı",
       "text": "Pıtırcık gözlerini kapadı ve küçük yıldız, avucunda parıl parıl parlamaya başladı.",
-      "image_prompt": "The fox cub with eyes closed holding a tiny glowing smiling star in its paws, magical sparkles everywhere, the owl watching happily",
-      "motion": "zoom-in"
+      "setting": "night", "cast": ["Pıtırcık", "Bilge"], "props": ["star", "sparkles"]
     },
     {
-      "speaker": "Anlatıcı",
+      "speaker": "Pıtırcık",
       "text": "Sen de bu akşam bir dilek tut! Yeni masallar için takipte kal!",
       "style": "Neşeli ve davetkar bir tonla söyle",
-      "image_prompt": "The fox cub and the owl waving goodbye together under a starry night sky",
-      "motion": "pan-left"
+      "setting": "meadow", "cast": ["Pıtırcık", "Bilge"], "props": ["hearts"]
     }
   ]
 }

@@ -13,7 +13,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from . import images, tts
+from . import cartoon, images, tts
 
 W, H, FPS = 1080, 1920, 30
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
@@ -31,6 +31,9 @@ class Scene:
     speaker: str | None = None  # characters içindeki karakter adı
     voice: str | None = None
     motion: str | None = None  # zoom-in, zoom-out, pan-left, pan-right, shake
+    setting: str | None = None  # ücretsiz çizgi film: meadow, forest, night, beach, city, space, room
+    cast: list = field(default_factory=list)  # sahnedeki karakter adları
+    props: list = field(default_factory=list)  # star, shooting_star, sparkles, hearts, rain, snow, confetti
     audio: str = ""
     duration: float = 0.0
 
@@ -57,6 +60,7 @@ class Project:
     reference_images: list = field(default_factory=list)
     consistent_characters: bool = True
     base_dir: Path = field(default_factory=Path.cwd)
+    dry_run: bool = False
 
     @classmethod
     def load(cls, path: str) -> "Project":
@@ -106,6 +110,19 @@ def _scene_clip(proj: Project, scene: Scene, idx: int, work: Path) -> str:
     frames = max(1, round(scene.duration * FPS))
     enc = ["-r", str(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "20",
            "-pix_fmt", "yuv420p", "-an", out]
+
+    if (scene.setting or scene.cast) and not scene.image_prompt:
+        cast = []
+        for name in scene.cast:
+            c = proj.characters.get(name, {})
+            kind = c.get("kind", "blob")
+            cast.append({"name": name, "kind": kind,
+                         "color": c.get("color", cartoon.DEFAULT_COLORS.get(kind, "#22C55E")),
+                         "accessory": c.get("accessory", "")})
+        return cartoon.render_scene(out, duration=scene.duration, audio=scene.audio,
+                                    setting=scene.setting or "meadow", cast=cast,
+                                    speaker=scene.speaker, props=scene.props, seed=idx * 7 + 1,
+                                    fake_audio=proj.dry_run)
 
     if bg.startswith("#") or bg.startswith("gradient:"):
         png = _gradient_png(bg.removeprefix("gradient:"), str(work / f"bg_{idx:03d}.png"))
@@ -233,6 +250,7 @@ def _concat_audio(proj: Project, out: str) -> str:
 def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: bool = False,
          cache_dir: str = ".cache/tts", log=print) -> str:
     proj = Project.load(script_path)
+    proj.dry_run = dry_run
     synth = tts.synthesize_silent if dry_run else tts.synthesize
     os.makedirs(cache_dir, exist_ok=True)
     work = Path(output).with_suffix("").as_posix() + "_work"
