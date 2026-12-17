@@ -13,7 +13,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from . import tts
+from . import images, tts
 
 W, H, FPS = 1080, 1920, 30
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
@@ -27,6 +27,10 @@ class Scene:
     background: str = "gradient:#1e1b4b,#7c3aed"
     style: str | None = None
     caption: str | None = None  # ekranda farklı yazı göstermek için
+    image_prompt: str | None = None  # Gemini ile çizgi film görseli üret
+    speaker: str | None = None  # characters içindeki karakter adı
+    voice: str | None = None
+    motion: str | None = None  # zoom-in, zoom-out, pan-left, pan-right, shake
     audio: str = ""
     duration: float = 0.0
 
@@ -45,7 +49,13 @@ class Project:
     fonts_dir: str = DEFAULT_FONTS_DIR
     font_size: int = 82
     words_per_caption: int = 4
+    caption_position: str = "center"  # center | bottom
     highlight_color: str = "#FFD60A"
+    art_style: str = images.DEFAULT_ART_STYLE
+    image_model: str = images.DEFAULT_MODEL
+    characters: dict = field(default_factory=dict)  # ad -> {voice, style, look}
+    reference_images: list = field(default_factory=list)
+    consistent_characters: bool = True
     base_dir: Path = field(default_factory=Path.cwd)
 
     @classmethod
@@ -107,11 +117,22 @@ def _scene_clip(proj: Project, scene: Scene, idx: int, work: Path) -> str:
             raise FileNotFoundError(f"Arka plan bulunamadı: {bg}")
 
     if ext in IMAGE_EXT:
-        # Ken Burns: yavaş yakınlaşma (titremeyi önlemek için önce 2x büyütülür)
-        zoom_step = 0.12 / frames
+        # Kamera hareketi (titremeyi önlemek için önce 2x büyütülür)
+        motions = ["zoom-in", "pan-right", "zoom-out", "pan-left"]
+        motion = scene.motion or motions[idx % len(motions)]
+        n = frames
+        zin, zout = f"1+0.15*on/{n}", f"1.15-0.15*on/{n}"
+        cx, cy = "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+        z, x, y = {
+            "zoom-in": (zin, cx, cy),
+            "zoom-out": (zout, cx, cy),
+            "pan-right": ("1.15", f"(iw-iw/zoom)*on/{n}", cy),
+            "pan-left": ("1.15", f"(iw-iw/zoom)*(1-on/{n})", cy),
+            "shake": ("1.1", f"{cx}+18*sin(on*1.7)", f"{cy}+14*cos(on*2.3)"),
+            "none": ("1", "0", "0"),
+        }.get(motion, (zin, cx, cy))
         vf = (f"scale={W*2}:{H*2}:force_original_aspect_ratio=increase,crop={W*2}:{H*2},"
-              f"zoompan=z='min(zoom+{zoom_step:.6f},1.12)':d={frames}:"
-              f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS},setsar=1")
+              f"zoompan=z='{z}':d={frames}:x='{x}':y='{y}':s={W}x{H}:fps={FPS},setsar=1")
         run(["ffmpeg", "-y", "-loop", "1", "-i", bg, "-vf", vf, "-frames:v", str(frames), *enc])
     elif ext in VIDEO_EXT:
         vf = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS}"
@@ -156,6 +177,8 @@ def _chunks(text: str, n: int) -> list[str]:
 
 def build_ass(proj: Project, out: str) -> str:
     hi = _ass_color(proj.highlight_color)
+    # "bottom": Reels arayüzüne (alt ~%20) çakışmayacak yükseklikte
+    align, margin_v = (2, 440) if proj.caption_position == "bottom" else (5, 0)
     lines = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}",
         "WrapStyle: 0", "ScaledBorderAndShadow: yes", "",
@@ -164,7 +187,7 @@ def build_ass(proj: Project, out: str) -> str:
         "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
         "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         f"Style: Caption,{proj.font},{proj.font_size},&H00FFFFFF,{hi},&H00000000,&H80000000,"
-        "-1,0,0,0,100,100,0,0,1,6,3,5,90,90,0,1",
+        f"-1,0,0,0,100,100,0,0,1,6,3,{align},90,90,{margin_v},1",
         f"Style: Hook,{proj.font},64,&H00000000,&H00000000,{_ass_color(proj.highlight_color)},"
         "&H00000000,-1,0,0,0,100,100,0,0,3,18,0,8,80,80,300,1",
         "", "[Events]",
@@ -218,15 +241,40 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
 
     # 1) Seslendirme (önbellekli: aynı metin tekrar ücretlendirilmez)
     for i, sc in enumerate(proj.scenes, 1):
-        style = sc.style or proj.style
-        key = hashlib.sha1(json.dumps([sc.text, proj.voice, style, proj.model, dry_run]).encode()).hexdigest()[:16]
+        char = proj.characters.get(sc.speaker or "", {})
+        voice = sc.voice or char.get("voice") or proj.voice
+        style = sc.style or char.get("style") or proj.style
+        key = hashlib.sha1(json.dumps([sc.text, voice, style, proj.model, dry_run]).encode()).hexdigest()[:16]
         sc.audio = os.path.join(cache_dir, f"{key}.wav")
+        who = f" ({sc.speaker}/{voice})" if sc.speaker else ""
         if not os.path.exists(sc.audio):
-            log(f"[{i}/{len(proj.scenes)}] Seslendiriliyor: {sc.text[:50]}…")
-            synth(sc.text, sc.audio, voice=proj.voice, style=style, model=proj.model)
+            log(f"[{i}/{len(proj.scenes)}] Seslendiriliyor{who}: {sc.text[:50]}…")
+            synth(sc.text, sc.audio, voice=voice, style=style, model=proj.model)
         else:
-            log(f"[{i}/{len(proj.scenes)}] Önbellekten: {sc.text[:50]}…")
+            log(f"[{i}/{len(proj.scenes)}] Ses önbellekten{who}: {sc.text[:50]}…")
         sc.duration = tts.wav_duration(sc.audio) + proj.pause
+
+    # 1b) Çizgi film görselleri (önbellekli)
+    img_cache = os.path.join(os.path.dirname(cache_dir) or ".", "images")
+    os.makedirs(img_cache, exist_ok=True)
+    gen = images.placeholder if dry_run else images.generate
+    looks = "; ".join(f"{n}: {c['look']}" for n, c in proj.characters.items() if c.get("look")) or None
+    refs = [proj.resolve(r) for r in proj.reference_images]
+    for i, sc in enumerate(proj.scenes, 1):
+        if not sc.image_prompt:
+            continue
+        key = hashlib.sha1(json.dumps([sc.image_prompt, proj.art_style, looks, refs,
+                                       proj.image_model, dry_run]).encode()).hexdigest()[:16]
+        path = os.path.join(img_cache, f"{key}.png")
+        if not os.path.exists(path):
+            log(f"[{i}/{len(proj.scenes)}] Görsel çiziliyor: {sc.image_prompt[:50]}…")
+            gen(sc.image_prompt, path, art_style=proj.art_style, characters=looks,
+                references=refs[:3], model=proj.image_model)
+        else:
+            log(f"[{i}/{len(proj.scenes)}] Görsel önbellekten")
+        sc.background = os.path.abspath(path)
+        if proj.consistent_characters and not refs and not dry_run:
+            refs = [os.path.abspath(path)]  # ilk görsel sonrakiler için karakter referansı
 
     # 2) Sahne videoları
     clips = []
