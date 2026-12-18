@@ -8,6 +8,9 @@ from __future__ import annotations
 import difflib
 import os
 import re
+import subprocess
+
+import numpy as np
 
 _MODEL = None
 
@@ -32,9 +35,17 @@ def transcribe(wav: str, hint: str = "") -> list[tuple[str, float, float]] | Non
     except Exception as e:  # noqa: BLE001
         print(f"  Whisper kullanılamıyor ({type(e).__name__}: {e}); tahmini zamanlama kullanılacak.")
         return None
-    segs, _ = model.transcribe(wav, language="tr", word_timestamps=True, beam_size=5,
-                               initial_prompt=hint[:600] or None, condition_on_previous_text=False)
-    return [(w.word.strip(), float(w.start), float(w.end)) for s in segs for w in (s.words or [])]
+    try:
+        # Sesi ffmpeg ile 16 kHz mono float'a çevirip dizi olarak veriyoruz (PyAV sürüm sorunlarından kaçınır).
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", wav, "-f", "f32le", "-ac", "1", "-ar", "16000", "-"],
+                             check=True, capture_output=True).stdout
+        audio = np.frombuffer(raw, dtype=np.float32)
+        segs, _ = model.transcribe(audio, language="tr", word_timestamps=True, beam_size=5,
+                                   initial_prompt=hint[:600] or None, condition_on_previous_text=False)
+        return [(w.word.strip(), float(w.start), float(w.end)) for s in segs for w in (s.words or [])]
+    except Exception as e:  # noqa: BLE001
+        print(f"  Whisper hatası ({type(e).__name__}: {e}); tahmini zamanlama kullanılacak.")
+        return None
 
 
 def align(script_words: list[str], hyp: list[tuple[str, float, float]]) -> list[tuple[float, float]] | None:
