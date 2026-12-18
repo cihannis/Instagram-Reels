@@ -231,6 +231,28 @@ def events_for(scenes, transitions: list[str]) -> list[tuple[float, str, float]]
                 ev.append((at + 0.1, "bubble", 0.6))
         if sc.card:
             ev.append((t + float(sc.card.get("at", 0.2)), "tada", 1.0))
+        for g in getattr(sc, "graphics", None) or []:
+            at = t + float(g.get("at", 0.0))
+            kind = g.get("type")
+            if kind == "stamp":
+                ev.append((at + 0.18, "boing", 0.9))
+            elif kind == "map":
+                ev.append((at + 0.4, "whoosh", 1.0))
+                ev.append((at + 0.4 + float(g.get("fly", 2.2)), "ding", 0.8))
+            elif kind == "counter":
+                dur = float(g.get("dur", 1.6))
+                for k in range(8):
+                    ev.append((at + dur * (k / 8) ** 0.6, "tick", 0.35))
+                ev.append((at + dur, "tada", 1.0))
+            elif kind == "list":
+                for k in range(len(g.get("items", []))):
+                    ev.append((at + k * float(g.get("gap", 0.5)), "pop", 0.8))
+            elif kind == "flag":
+                ev.append((at, "sparkle", 0.8))
+            elif kind == "cta":
+                ev.append((at, "chime", 0.9))
+            else:  # title, tag
+                ev.append((at, "pop", 0.7))
         if i == n - 1:
             ev.append((t + max(0.0, sc.duration - 2.9), "chime", 1.0))  # "Takip et" kartı
         if len(ev) == before:

@@ -1,0 +1,60 @@
+@font-face { font-family: P; font-weight: 800; src: url("../../assets/fonts/Poppins-ExtraBold.ttf"); }
+@font-face { font-family: P; font-weight: 700; src: url("../../assets/fonts/Poppins-Bold.ttf"); }
+@font-face { font-family: P; font-weight: 600; src: url("../../assets/fonts/Poppins-SemiBold.ttf"); }
+html, body { margin: 0; padding: 0; background: transparent; }
+#stage { position: relative; width: 1080px; height: 1920px; overflow: hidden; font-family: P, "Noto Color Emoji", sans-serif; color: #fff; }
+.hl { color: var(--accent); }
+.shade { position: absolute; inset: 0; background:
+  linear-gradient(180deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,0) 62%, rgba(0,0,0,.6) 100%); }
+
+.title { position: absolute; left: 60px; right: 60px; text-align: center; font-weight: 800; line-height: 1.12;
+  text-transform: none; letter-spacing: -1px; }
+.title .word { display: inline-block; opacity: 0; text-shadow: 0 6px 0 rgba(0,0,0,.35), 0 0 30px rgba(0,0,0,.45);
+  -webkit-text-stroke: 3px rgba(15, 15, 25, .9); paint-order: stroke fill; }
+
+.stamp { position: absolute; left: 50%; padding: 22px 54px 26px; border: 14px solid var(--c); border-radius: 26px;
+  color: var(--c); text-align: center; background: rgba(255,255,255,.93); box-shadow: 0 20px 60px rgba(0,0,0,.45);
+  -webkit-mask-image: radial-gradient(circle at 30% 40%, #000 60%, rgba(0,0,0,.85) 61%, #000 75%); }
+.st-main { font-size: 132px; font-weight: 800; line-height: 1; letter-spacing: 2px; }
+.st-sub { font-size: 40px; font-weight: 700; margin-top: 8px; color: #1f2937; }
+
+.tag { position: absolute; display: flex; align-items: center; gap: 22px; background: rgba(255,255,255,.96);
+  color: #111827; border-radius: 34px; padding: 22px 40px 22px 26px; box-shadow: 0 18px 50px rgba(0,0,0,.4); max-width: 900px; }
+.tag.left { left: 70px; } .tag.right { right: 70px; }
+.tg-icon { font-size: 86px; line-height: 1; }
+.tg-label { font-size: 36px; font-weight: 600; color: #4b5563; }
+.tg-value { font-size: 62px; font-weight: 800; line-height: 1.05; }
+.tag .hl { color: #dc2626; }
+
+.counter { position: absolute; left: 50%; text-align: center; background: linear-gradient(160deg, #111827, #1f2937);
+  border: 6px solid var(--accent); border-radius: 40px; padding: 30px 60px 36px; box-shadow: 0 24px 70px rgba(0,0,0,.5); min-width: 700px; }
+.ct-label { font-size: 44px; font-weight: 700; color: #d1d5db; }
+.ct-value { font-size: 104px; font-weight: 800; color: var(--accent); line-height: 1.1; white-space: nowrap; }
+.ct-note { font-size: 34px; font-weight: 600; color: #9ca3af; margin-top: 6px; }
+
+.list { position: absolute; left: 70px; right: 70px; display: flex; flex-direction: column; gap: 22px; }
+.li { display: flex; align-items: center; gap: 20px; background: rgba(17,24,39,.82); border-left: 12px solid var(--accent);
+  border-radius: 22px; padding: 20px 30px; font-size: 50px; font-weight: 700; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+.li-icon { font-size: 64px; } .li-text { flex: 1; } .li-val { color: var(--accent); font-weight: 800; }
+
+.flag { position: absolute; left: 50%; line-height: 1; filter: drop-shadow(0 20px 30px rgba(0,0,0,.5)); }
+
+.cta { position: absolute; left: 50%; text-align: center; }
+.cta-btn { display: inline-block; background: #ef4444; color: #fff; font-size: 82px; font-weight: 800; padding: 22px 70px;
+  border-radius: 999px; box-shadow: 0 0 0 10px rgba(255,255,255,.25), 0 20px 60px rgba(0,0,0,.5); white-space: nowrap; }
+.cta-sub { margin-top: 26px; font-size: 48px; font-weight: 700; text-shadow: 0 4px 16px rgba(0,0,0,.7); }
+
+.map { position: absolute; left: 50%; width: 1000px; border-radius: 40px; overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, #1e3a5f, #0b1626); box-shadow: 0 24px 70px rgba(0,0,0,.5); border: 4px solid rgba(255,255,255,.25); }
+.map svg { position: absolute; inset: 0; }
+.land { fill: #2c4a6e; stroke: #5b7fa8; }
+.land.home { fill: #3b5f8a; }
+.land.hi { fill: var(--accent); stroke: #fff; }
+.route { fill: none; stroke: #fff; stroke-linecap: round; }
+.pin { position: absolute; display: flex; flex-direction: column; align-items: center; }
+.pin .dot { width: 34px; height: 34px; border-radius: 50%; background: #ef4444; border: 7px solid #fff; box-shadow: 0 0 0 10px rgba(239,68,68,.35); }
+.pin .pl { margin-top: 10px; font-size: 44px; font-weight: 800; background: rgba(0,0,0,.6); padding: 4px 18px; border-radius: 14px; white-space: nowrap; }
+.plane { position: absolute; font-size: 80px; filter: drop-shadow(0 6px 10px rgba(0,0,0,.6)); }
+.map-info { position: absolute; left: 50%; bottom: 28px; background: #fff; color: #111827; font-size: 48px; font-weight: 800;
+  padding: 12px 36px; border-radius: 999px; white-space: nowrap; }
+.map-info .hl { color: #dc2626; }

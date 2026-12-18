@@ -4,3 +4,5 @@ output/*
 !output/.gitkeep
 *_work/
 .env
+node_modules/
+reels/mograph/.page_*.html

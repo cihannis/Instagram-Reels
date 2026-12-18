@@ -17,6 +17,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from . import align, brand, cartoon, sfx, tts
+from . import motion as mograph
 
 W, H, FPS = 1080, 1920, 30
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
@@ -42,6 +43,8 @@ class Scene:
     audio: str = ""
     duration: float = 0.0
     words: list | None = None  # Whisper'dan kelime zamanları (sahne başına göre), JSON'da verilmez
+    stock: str | list | None = None  # stok video arama sözcüğü (İngilizce daha çok sonuç verir)
+    graphics: list = field(default_factory=list)  # kod tabanlı hareketli grafikler (reels/mograph/engine.js)
     bleep: list = field(default_factory=list)  # biiplenecek kelime sıraları ({...} ile yazılanlar)
     display: str | None = None  # altyazıda gösterilecek metin (küfürler #@!% olarak)
 
@@ -68,6 +71,8 @@ class Project:
     brand: bool = True  # köşe logosu, kullanıcı adı, "Takip et" kartı, kapak
     sound_effects: bool = True
     sfx_volume: float = 0.5
+    accent: str = "#FACC15"  # hareketli grafik vurgu rengi
+    kaynaklar: list = field(default_factory=list)  # bilgi kaynakları (videoya girmez, kayıt için)
     instagram: dict = field(default_factory=dict)  # {"caption": ..., "hashtags": [...]} (videoya etkisi yok)
     transition: str = "fade"
     transition_duration: float = 0.35
@@ -138,6 +143,10 @@ def _scene_clip(proj: Project, scene: Scene, idx: int, work: Path, extra: float 
     frames = max(1, round((scene.duration + extra) * FPS))
     enc = ["-r", str(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "20",
            "-pix_fmt", "yuv420p", "-an", out]
+
+    if scene.stock or scene.graphics:
+        return mograph.render_scene(out, duration=scene.duration + extra, stock_query=scene.stock,
+                                   graphics=scene.graphics, idx=idx, accent=proj.accent)
 
     if scene.setting or scene.cast:
         cast = []
@@ -566,12 +575,17 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
             "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
             "-profile:v", "high", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
             "-movflags", "+faststart", output]
-    if proj.brand:
-        cover_path = str(Path(output).with_suffix("")) + "_kapak.png"
+    cartoon_mode = any(sc.cast or sc.setting for sc in proj.scenes)
+    cover_path = str(Path(output).with_suffix("")) + "_kapak.png"
+    if proj.brand and cartoon_mode:
         brand.cover(proj, channel, cover_path)
         log(f"Kapak: {cover_path}")
     log("Final video oluşturuluyor…")
     run(cmd)
+    if proj.brand and not cartoon_mode:  # gerçek video: kanca sahnesi tam açıldığı an kapak olur
+        at = max(0.5, proj.scenes[0].duration - 0.4)
+        run(["ffmpeg", "-y", "-v", "error", "-ss", f"{at:.2f}", "-i", output, "-frames:v", "1", cover_path])
+        log(f"Kapak: {cover_path}")
     if not keep_work:
         shutil.rmtree(work_dir, ignore_errors=True)
     log(f"Hazır: {output} ({total:.1f}s)")

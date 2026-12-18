@@ -1,0 +1,74 @@
+"""Gerçek video + kod tabanlı hareketli grafik sahnesi.
+
+Arka plan: stok video (yoksa renkli hareketli degrade), dikey kırpılır, yavaş kayar.
+Üst katman: reels/mograph/engine.js grafiklerini Chromium'da kare kare çizer (şeffaf PNG),
+ffmpeg ikisini birleştirir.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+from . import stock
+
+W, H, FPS = 1080, 1920, 30
+HERE = Path(__file__).parent / "mograph"
+
+
+def _probe_duration(path: str) -> float:
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                             capture_output=True, text=True, check=True).stdout
+        return float(out.strip())
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def render_scene(out: str, *, duration: float, stock_query: str | list | None, graphics: list, idx: int,
+                 accent: str = "#FACC15", fallback: tuple[str, str] = ("#0F172A", "#1D4ED8"),
+                 shade: bool = True, darken: float = 0.12) -> str:
+    dur = max(0.5, duration)
+    queries = stock_query if isinstance(stock_query, list) else ([stock_query] if stock_query else [])
+    clip = None
+    for q in queries:
+        clip = stock.fetch(q, min_duration=dur, seed=idx)
+        if clip:
+            break
+
+    spec = {"duration": dur, "fps": FPS, "elements": graphics or [], "accent": accent, "shade": shade}
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+        json.dump(spec, f, ensure_ascii=False)
+        spec_path = f.name
+
+    cmd = ["ffmpeg", "-y", "-v", "error"]
+    if clip:
+        src_d = _probe_duration(clip)
+        start = max(0.0, min(src_d - dur, src_d * 0.15)) if src_d > dur else 0.0
+        cmd += ["-ss", f"{start:.2f}", "-stream_loop", "-1", "-i", clip]
+        # dikey kapla, hafif yakınlaş ve yatay kay (her sahnede farklı yön)
+        d = 1 if idx % 2 == 0 else -1
+        bg = (f"[0:v]fps={FPS},scale=w='if(gt(a,{W}/{H}),-2,{int(W * 1.12)})':h='if(gt(a,{W}/{H}),{int(H * 1.12)},-2)',"
+              f"crop={W}:{H}:x='(iw-{W})/2+{d}*(iw-{W})/2*0.8*(t/{dur:.3f}-0.5)':y='(ih-{H})/2',"
+              f"eq=brightness={-darken:.2f}:saturation=1.12,setsar=1[bg]")
+    else:
+        c0, c1 = fallback
+        cmd += ["-f", "lavfi", "-i", f"gradients=s={W}x{H}:c0={c0}:c1={c1}:x0=0:y0=0:x1={W}:y1={H}:speed=0.02:r={FPS}"]
+        bg = f"[0:v]setsar=1[bg]"
+    cmd += ["-f", "image2pipe", "-framerate", str(FPS), "-c:v", "png", "-i", "-",
+            "-filter_complex", f"{bg};[bg][1:v]overlay=0:0:format=auto:shortest=1,format=yuv420p[v]",
+            "-map", "[v]", "-t", f"{dur:.3f}", "-r", str(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "19",
+            "-pix_fmt", "yuv420p", "-an", out]
+    env = dict(os.environ)
+    node = subprocess.Popen(["node", str(HERE / "render.js"), spec_path], stdout=subprocess.PIPE, env=env)
+    try:
+        subprocess.run(cmd, stdin=node.stdout, check=True)
+    finally:
+        node.stdout.close()
+        rc = node.wait()
+        os.unlink(spec_path)
+    if rc != 0:
+        raise RuntimeError(f"Grafik çizimi başarısız (sahne {idx}).")
+    return out

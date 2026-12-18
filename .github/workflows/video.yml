@@ -33,8 +33,10 @@ jobs:
       - name: Kurulum
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q ffmpeg fonts-dejavu-core espeak-ng
+          sudo apt-get install -y -q ffmpeg fonts-dejavu-core fonts-noto-color-emoji espeak-ng
           pip install -q -r requirements.txt faster-whisper
+          npm install --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium
 
       - name: Whisper modelini geri yükle
         uses: actions/cache@v4
@@ -58,6 +60,13 @@ jobs:
           print("Sınırlar:", align.scene_boundaries([words[:3], words[3:10], words[10:]], times))
           PY
 
+      - name: Stok video önbelleği
+        uses: actions/cache@v4
+        with:
+          path: .cache/stock
+          key: stock-${{ github.run_id }}
+          restore-keys: stock-
+
       - name: Seslendirme önbelleğini geri yükle
         uses: actions/cache/restore@v4
         with:
@@ -70,6 +79,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           SENARYO: ${{ inputs.senaryo }}
           SESSIZ: ${{ inputs.sessiz }}
         run: |
