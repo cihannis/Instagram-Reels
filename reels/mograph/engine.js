@@ -329,6 +329,64 @@
       };
     },
 
+    // Ülke kimliği: pasaport veri sayfası (gilyoş, hologramlı fotoğraf alanı, alanlar sırayla yazılır, altta MRZ satırları)
+    idcard(g) {
+      const wrap = el('div', 'shad id-w');
+      wrap.style.top = (g.y ?? 0.15) * H + 'px';
+      const fields = g.fields || [];
+      wrap.innerHTML = `<div class="idpage paperfx">
+          ${guilloche(900, 760, 3)}
+          <div class="id-head"><span>${esc(g.header || 'ÜLKE KİMLİĞİ · COUNTRY PROFILE')}</span><span>${esc(g.code || '')}</span></div>
+          <div class="id-body">
+            <div class="id-photo"><div class="id-flag">${esc(g.emoji || '')}</div><div class="id-holo"></div><div class="id-name">${esc(g.name || '')}</div></div>
+            <div class="id-fields">${fields.map(f => `<div class="id-f"><i>${esc(f.label)}</i><b><span class="id-ic">${esc(f.icon || '')}</span>${rich(f.value)}</b></div>`).join('')}</div>
+          </div>
+          <div class="id-mrz">${(g.mrz || []).map(l => `<div>${esc(l)}</div>`).join('')}</div>
+          <div class="sheen"></div>
+        </div>`;
+      root.appendChild(wrap);
+      const rows = [...wrap.querySelectorAll('.id-f')];
+      const mrz = wrap.querySelector('.id-mrz');
+      const holo = wrap.querySelector('.id-holo');
+      const at = g.at || 0, gap = g.gap ?? 0.9;
+      const times = fields.map((f, i) => (f.at != null ? f.at : at + 0.6 + i * gap));
+      return t => {
+        const o = outP(t, g);
+        const p = ease.spring(prog(t, at, 0.95));
+        wrap.style.opacity = clamp(prog(t, at, 0.12)) * (1 - o);
+        wrap.style.transform = `translateX(-50%) perspective(2000px) translateY(${(1 - clamp(p, 0, 1.2)) * 700 + o * -120}px) rotateX(${(1 - clamp(p, 0, 1.1)) * -30}deg) rotate(${lerp(-7, -1.2, clamp(p, 0, 1.1))}deg)`;
+        rows.forEach((r, i) => {
+          const q = prog(t, times[i], 0.35);
+          r.style.opacity = q > 0 ? 1 : 0;
+          r.querySelector('b').style.clipPath = `inset(-10% ${100 - q * 100}% -10% 0)`;
+          r.querySelector('i').style.opacity = clamp(q * 3);
+        });
+        const hp = prog(t, at + 0.3, 1.2);
+        holo.style.backgroundPosition = `${lerp(-60, 160, hp)}% 50%`;
+        const m = prog(t, times.length ? times[times.length - 1] + 0.4 : at + 1, 0.6);
+        mrz.style.clipPath = `inset(0 ${100 - m * 100}% 0 0)`;
+      };
+    },
+
+    // Yer etiketi: iğneli el yazısı not kâğıdı (mutlaka görülecek yer)
+    place(g) {
+      const wrap = el('div', 'shad place-w');
+      wrap.style.top = (g.y ?? 0.2) * H + 'px';
+      wrap.innerHTML = `<div class="place paperfx"><div class="pl-pin"></div>
+          ${g.kicker ? `<div class="pl-k">${esc(g.kicker)}</div>` : ''}
+          <div class="pl-t">${rich(g.title || '')}</div>${g.sub ? `<div class="pl-s">${esc(g.sub)}</div>` : ''}<div class="sheen"></div></div>`;
+      root.appendChild(wrap);
+      const at = g.at || 0, rot = g.rotate ?? -3;
+      return t => {
+        const o = outP(t, g);
+        const p = prog(t, at, 1.4);
+        const drop = ease.outBack(clamp(p / 0.35));
+        const swing = Math.exp(-4.5 * p) * Math.sin(p * 14) * 9;
+        wrap.style.opacity = clamp(prog(t, at, 0.1)) * (1 - o);
+        wrap.style.transform = `translateX(-50%) translateY(${(1 - drop) * -300}px) rotate(${p >= 1 ? rot : rot + swing}deg)`;
+      };
+    },
+
     // Kartpostal kapanış
     cta(g) {
       const s = el('div', 'postcard', `<div class="pc-l"><div class="pc-hand">${rich(g.text || 'Sıradaki durak?')}</div>

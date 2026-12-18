@@ -12,7 +12,7 @@ const { chromium } = require('playwright');
   const scale = spec.scale || 1;
   const here = __dirname;
   const world = fs.readFileSync(path.join(here, '..', '..', 'assets', 'world.json'), 'utf8');
-  const html = `<!doctype html><html><head><meta charset="utf-8">
+  const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8">
     <link rel="stylesheet" href="file://${path.join(here, 'style.css')}"></head>
     <body><div id="stage"></div>
     <script>window.SPEC=${JSON.stringify(spec)};window.WORLD=${spec.elements.some(e => e.type === 'map') ? world : '[]'};</script>

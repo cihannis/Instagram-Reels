@@ -141,6 +141,36 @@ def _gradient_png(spec: str, out: str) -> str:
     return out
 
 
+def _norm(w: str) -> str:
+    return w.lower().replace("i̇", "i").strip(",.!?;:'\"()…-")
+
+
+def _resolve_on(proj: Project) -> None:
+    """Grafiklerde (ve idcard alanlarında) "on": "kelime" verilmişse, anlatımda o kelimenin söylendiği an "at" olur."""
+    for sc in proj.scenes:
+        ws = [_norm(w) for w in sc.text.split()]
+        if not sc.words or len(sc.words) != len(ws):
+            continue
+
+        def when(key, lead=0.12):
+            key = _norm(key)
+            for k, w in enumerate(ws):
+                if w.startswith(key):
+                    return round(max(0.05, float(sc.words[k][0]) - lead), 2)
+            return None
+
+        for g in sc.graphics or []:
+            if g.get("on"):
+                t = when(g["on"], 0.35)
+                if t is not None:
+                    g["at"] = t
+            for f in g.get("fields", []) or []:
+                if isinstance(f, dict) and f.get("on"):
+                    t = when(f["on"])
+                    if t is not None:
+                        f["at"] = t
+
+
 def _add_social(proj: Project, channel: dict) -> None:
     """Seyahat temasında son sahneye 'Beğen · Paylaş · Takip et' hatırlatıcısı ekler.
     Anlatımda 'beğen' kelimesi geçiyorsa tam o ana, yoksa sahnenin son 3 saniyesine yerleşir."""
@@ -536,6 +566,7 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
     extras = [T if (i < len(proj.scenes) - 1 and trans[i] not in ("none", "wipe")) else 0.0 for i in range(len(proj.scenes))]
     last = len(proj.scenes) - 1
     channel = brand.load_channel(proj.base_dir)
+    _resolve_on(proj)
     _add_social(proj, channel)
     log(f"{len(proj.scenes)} sahne çiziliyor…")
     with ProcessPoolExecutor(max_workers=max(1, min(len(proj.scenes), os.cpu_count() or 2))) as ex:

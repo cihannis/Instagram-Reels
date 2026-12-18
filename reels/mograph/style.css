@@ -197,3 +197,38 @@ html, body { margin: 0; padding: 0; background: transparent; }
   text-shadow: 0 3px 10px rgba(0,0,0,.8); }
 .sc-ring { position: absolute; left: 50%; top: 86px; width: 172px; height: 172px; border-radius: 50%; border: 6px solid var(--accent); opacity: 0; }
 .map-paper::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 80px rgba(60,50,30,.42); }
+
+/* ---------- ülke kimliği (pasaport veri sayfası) ---------- */
+.id-w { left: 50%; }
+.idpage { width: 920px; border-radius: 26px; color: var(--ink); padding-bottom: 26px;
+  background: linear-gradient(165deg, #F3F0E6, #E4E8DF 55%, #D9E1DA); }
+.idpage .guilloche { stroke: rgba(30,110,100,.16); }
+.id-head { position: relative; z-index: 3; display: flex; justify-content: space-between; padding: 22px 36px 16px;
+  font-family: Mono; font-weight: 700; font-size: 24px; letter-spacing: 3px; color: #fff;
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #000)); }
+.id-body { position: relative; z-index: 3; display: flex; gap: 34px; padding: 30px 36px 10px; }
+.id-photo { position: relative; flex: none; width: 250px; height: 320px; border-radius: 14px; overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, #FFFFFF, #DCD8CC); box-shadow: inset 0 0 0 3px rgba(0,0,0,.12); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.id-flag { font-size: 170px; line-height: 1; filter: drop-shadow(0 4px 4px rgba(0,0,0,.25)); }
+.id-name { font-family: Serif; font-size: 40px; margin-top: 14px; }
+.id-holo { position: absolute; inset: 0; mix-blend-mode: soft-light; opacity: .9; background-size: 300% 100%;
+  background-image: linear-gradient(115deg, transparent 20%, #ff9ad5 32%, #9fe8ff 40%, #c6ffa1 48%, #fff3a0 56%, transparent 68%); }
+.id-fields { flex: 1; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.id-f { display: flex; flex-direction: column; border-bottom: 2px solid rgba(30,60,60,.15); padding-bottom: 10px; opacity: 0; }
+.id-f i { font-style: normal; font-family: Mono; font-weight: 700; font-size: 21px; letter-spacing: 3px; color: #5B6B66; text-transform: uppercase; }
+.id-f b { font-weight: 400; font-family: Serif; font-size: 50px; line-height: 1.12; white-space: nowrap; display: flex; align-items: center; gap: 12px; }
+.id-f .hl { color: var(--accent); }
+.id-ic { font-size: 40px; }
+.id-mrz { position: relative; z-index: 3; margin: 18px 36px 0; padding-top: 16px; border-top: 2px dashed rgba(30,60,60,.25);
+  font-family: Mono; font-weight: 700; font-size: 29px; letter-spacing: 4px; color: #2F3A38; white-space: nowrap; overflow: hidden; }
+
+/* ---------- yer etiketi ---------- */
+.place-w { left: 50%; transform-origin: 50% 0; }
+.place { padding: 46px 54px 32px; max-width: 900px; text-align: center; border-radius: 6px; color: var(--ink);
+  background: linear-gradient(170deg, #FFFDF6, #F3EAD6); }
+.pl-pin { position: absolute; left: 50%; top: 12px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; z-index: 21;
+  background: radial-gradient(circle at 35% 35%, #ff8a8a, #C8102E 55%, #7a0a1c); box-shadow: 0 6px 6px rgba(0,0,0,.35); }
+.pl-k { font-family: Mono; font-weight: 700; font-size: 26px; letter-spacing: 4px; color: var(--accent); margin-top: 6px; }
+.pl-t { font-family: Hand; font-weight: 700; font-size: 88px; line-height: 1.02; margin-top: 6px; }
+.pl-t .hl { color: var(--accent); }
+.pl-s { font-family: Mono; font-weight: 700; font-size: 26px; letter-spacing: 2px; color: var(--muted); margin-top: 10px; }

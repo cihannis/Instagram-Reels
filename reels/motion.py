@@ -144,7 +144,7 @@ def render_scene(out: str, *, duration: float, stock_query: str | list | None, g
     tail = ("[vw]" + bar) if bar else ""
     cmd += [
             "-filter_complex", f"{bg};{_ov_scale()}[bg][ov]overlay=0:0:format=auto:shortest=1,format=yuv420p{_whip(dur, wipe_in, wipe_out)}{tail}[v]",
-            "-map", "[v]", "-t", f"{dur:.3f}", "-r", str(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "19",
+            "-map", "[v]", "-t", f"{dur:.3f}", "-r", str(FPS), "-c:v", "libx264", "-preset", "veryfast", "-crf", "15",
             "-pix_fmt", "yuv420p", "-an", out]
     env = dict(os.environ)
     node = subprocess.Popen(["node", str(HERE / "render.js"), spec_path], stdout=subprocess.PIPE, env=env)

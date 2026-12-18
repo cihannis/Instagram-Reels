@@ -86,6 +86,57 @@
       ]
     },
     {
+      "text": "Kısa bilgi: başkent Tiflis. Para birimi Gürcü larisi; bir lari yaklaşık on dokuz lira. Resmi dil Gürcüce ve saat bizden bir saat ileri.",
+      "stock": "pixabay:238743|batumi",
+      "graphics": [
+        {
+          "type": "idcard",
+          "y": 0.12,
+          "at": 0.1,
+          "emoji": "🇬🇪",
+          "name": "Gürcistan",
+          "code": "GEO",
+          "header": "ÜLKE KİMLİĞİ · COUNTRY PROFILE",
+          "fields": [
+            {
+              "label": "Başkent",
+              "icon": "🏛️",
+              "value": "Tiflis",
+              "on": "başkent"
+            },
+            {
+              "label": "Para birimi",
+              "icon": "💰",
+              "value": "Gürcü larisi (₾)",
+              "on": "para"
+            },
+            {
+              "label": "Kur · 18 Ara 2026",
+              "icon": "💱",
+              "value": "*1 ₾ ≈ 19 TL*",
+              "on": "yaklaşık"
+            },
+            {
+              "label": "Resmi dil",
+              "icon": "🗣️",
+              "value": "Gürcüce",
+              "on": "resmi"
+            },
+            {
+              "label": "Saat farkı",
+              "icon": "🕐",
+              "value": "Türkiye *+1 saat*",
+              "on": "saat"
+            }
+          ],
+          "mrz": [
+            "P<GEO<GURCISTAN<<TIFLIS<<<<<<<<<<<<<",
+            "GEL<<KA<<UTC+4<<<<<<<<<<<<<<<<<<<<<<"
+          ]
+        }
+      ]
+    },
+    {
       "text": "İstanbul'dan Tiflis'e uçuş yaklaşık 2 saat 10 dakika.",
       "stock": "pixabay:6522|airplane window",
       "graphics": [
@@ -235,8 +286,32 @@
       ]
     },
     {
-      "text": "Sıradaki ülkeyi yorumlara yaz! Beğen, paylaş ve takip etmeyi unutma!",
+      "text": "Mutlaka görmen gereken yer: Kazbegi'deki Gergeti Teslise Kilisesi. Tiflis'te de eski şehri ve Narikala Kalesi'ni kaçırma!",
       "stock": "pixabay:41294|kazbegi",
+      "graphics": [
+        {
+          "type": "place",
+          "y": 0.13,
+          "at": 0.2,
+          "kicker": "📍 MUTLAKA GÖR",
+          "title": "Gergeti *Teslise Kilisesi*",
+          "sub": "KAZBEGİ (STEPANTSMİNDA)",
+          "on": "mutlaka"
+        },
+        {
+          "type": "place",
+          "y": 0.37,
+          "at": 2.5,
+          "kicker": "📍 TİFLİS ESKİ ŞEHİR",
+          "title": "*Narikala* Kalesi",
+          "rotate": 3,
+          "on": "tiflis'te"
+        }
+      ]
+    },
+    {
+      "text": "Sıradaki ülkeyi yorumlara yaz! Beğen, paylaş ve takip etmeyi unutma!",
+      "stock": "pixabay:29396|tbilisi",
       "graphics": [
         {
           "type": "cta",
@@ -249,7 +324,7 @@
     }
   ],
   "instagram": {
-    "caption": "🇬🇪 Gürcistan'a sadece kimlikle git! Vize yok, uçuş 2 saat. 3 gecelik Tiflis tatili kişi başı ~15.000–33.000 TL (Aralık 2026). ⚠️ Seyahat sağlık sigortası 1 Ocak 2026'dan beri zorunlu. Fiyatlar tarihe göre değişir. Kaydet, sıradaki ülkeyi yorumlara yaz! 👇",
+    "caption": "🇬🇪 Gürcistan'a sadece kimlikle git! Vize yok, uçuş 2 saat. 3 gecelik Tiflis tatili kişi başı ~15.000–33.000 TL (Aralık 2026). ⚠️ Seyahat sağlık sigortası 1 Ocak 2026'dan beri zorunlu. 💰 Para birimi lari (1 ₾ ≈ 19 TL, 18.12.2026) · 🗣️ Gürcüce · 🕐 +1 saat. 📍 Mutlaka gör: Gergeti Teslise Kilisesi (Kazbegi), Narikala Kalesi. Fiyatlar tarihe göre değişir. Kaydet, sıradaki ülkeyi yorumlara yaz! 👇",
     "hashtags": [
       "buradanoraya",
       "gürcistan",
