@@ -40,9 +40,30 @@ def transcribe(wav: str, hint: str = "") -> list[tuple[str, float, float]] | Non
         raw = subprocess.run(["ffmpeg", "-v", "error", "-i", wav, "-f", "f32le", "-ac", "1", "-ar", "16000", "-"],
                              check=True, capture_output=True).stdout
         audio = np.frombuffer(raw, dtype=np.float32)
-        segs, _ = model.transcribe(audio, language="tr", word_timestamps=True, beam_size=5,
-                                   initial_prompt=hint[:600] or None, condition_on_previous_text=False)
-        return [(w.word.strip(), float(w.start), float(w.end)) for s in segs for w in (s.words or [])]
+        script = [_norm(w) for w in hint.split()]
+
+        def run(prompt, vad):
+            segs, _ = model.transcribe(audio, language="tr", word_timestamps=True, beam_size=5, temperature=0.0,
+                                       initial_prompt=prompt, condition_on_previous_text=False, vad_filter=vad)
+            return [(w.word.strip(), float(w.start), float(w.end)) for s in segs for w in (s.words or [])]
+
+        def score(h):
+            if not script:
+                return len(h)
+            sm = difflib.SequenceMatcher(None, script, [_norm(w) for w, _, _ in h], autojunk=False)
+            return sum(b.size for b in sm.get_matching_blocks())
+
+        # Uzun ipucu bazen ilk 30 sn'lik pencerede halüsinasyona yol açıyor: birkaç deneme yap, en iyi eşleşeni seç.
+        best, best_sc = None, -1
+        for prompt, vad in ((hint[:600] or None, False), (None, False), (hint[:200] or None, True)):
+            h = run(prompt, vad)
+            sc = score(h)
+            print(f"  Whisper denemesi (ipucu={'var' if prompt else 'yok'}, vad={vad}): {sc}/{len(script)} kelime eşleşti")
+            if sc > best_sc:
+                best, best_sc = h, sc
+            if script and sc >= 0.9 * len(script):
+                break
+        return best
     except Exception as e:  # noqa: BLE001
         print(f"  Whisper hatası ({type(e).__name__}: {e}); tahmini zamanlama kullanılacak.")
         return None
