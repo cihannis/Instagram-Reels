@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw
 
 from . import align, brand, cartoon, sfx, tts
 from . import motion as mograph
+from . import music as music_src
 
 W, H, FPS = 1080, 1920, 30
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
@@ -58,6 +59,7 @@ class Project:
     hook: str | None = None
     music: str | None = None
     music_volume: float = 0.12
+    music_start: float = 0.0  # müziğin başından atlanacak saniye (sessiz giriş varsa)
     pause: float = 0.35
     font: str = "DejaVu Sans"
     fonts_dir: str = DEFAULT_FONTS_DIR
@@ -72,7 +74,8 @@ class Project:
     sound_effects: bool = True
     sfx_volume: float = 0.5
     accent: str = "#FACC15"  # hareketli grafik vurgu rengi
-    kaynaklar: list = field(default_factory=list)  # bilgi kaynakları (videoya girmez, kayıt için)
+    kaynaklar: list = field(default_factory=list)
+    music_credit: str = ""  # bilgi kaynakları (videoya girmez, kayıt için)
     instagram: dict = field(default_factory=dict)  # {"caption": ..., "hashtags": [...]} (videoya etkisi yok)
     transition: str = "fade"
     transition_duration: float = 0.35
@@ -561,10 +564,27 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
                 f"[nk]aresample=48000[nk2];"
                 f"[sx][nk2]sidechaincompress=threshold=0.06:ratio=2:attack=8:release=250:makeup=1[sxd];")
         amix_in = ["[nv]", "[sxd]"]
+    music_path = None
     if proj.music:
-        cmd += ["-stream_loop", "-1", "-i", proj.resolve(proj.music)]
-        fade = max(0.0, total - 1.5)
-        apre += f"[{nxt}:a]volume={proj.music_volume},afade=t=out:st={fade:.2f}:d=1.5[m];"
+        if proj.music.startswith("commons:"):
+            music_path, credit = music_src.fetch(proj.music)
+            if credit:
+                proj.music_credit = credit
+                log(credit)
+        else:
+            music_path = proj.resolve(proj.music)
+    if music_path:
+        cmd += ["-ss", f"{proj.music_start:.2f}", "-stream_loop", "-1", "-i", music_path]
+        fade = max(0.0, total - 2.0)
+        # müzik: ses seviyesi eşitlenir, konuşma sırasında kısılır (ducking), başta/sonda yumuşak geçiş
+        if amix_in[0] == "[nv]":
+            apre = apre.replace("asplit=2[nv][nk]", "asplit=3[nv][nk][nm]")
+        else:
+            apre += f"[{na}:a]asplit=2[nv][nm];"
+            amix_in[0] = "[nv]"
+        apre += (f"[{nxt}:a]aresample=48000,loudnorm=I=-18:TP=-2:LRA=11,volume={proj.music_volume * 4:.3f},"
+                 f"afade=t=in:st=0:d=1.2,afade=t=out:st={fade:.2f}:d=2[mraw];[nm]aresample=48000[nm2];"
+                 f"[mraw][nm2]sidechaincompress=threshold=0.03:ratio=5:attack=30:release=450[m];")
         amix_in.append("[m]")
     if len(amix_in) > 1:
         afilter = f"{apre}{''.join(amix_in)}amix=inputs={len(amix_in)}:duration=first:normalize=0[a]"
@@ -588,5 +608,7 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
         log(f"Kapak: {cover_path}")
     if not keep_work:
         shutil.rmtree(work_dir, ignore_errors=True)
+    if proj.music_credit:
+        Path(str(Path(output).with_suffix("")) + "_atif.txt").write_text(proj.music_credit + "\n", encoding="utf-8")
     log(f"Hazır: {output} ({total:.1f}s)")
     return output

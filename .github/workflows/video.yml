@@ -15,6 +15,10 @@ on:
         description: "Stok video adayları: virgülle ayrılmış aramalar (doluysa sadece küçük resim sayfası üretir)"
         default: ""
         required: false
+      muzik_aday:
+        description: "Müzik adayları: virgülle ayrılmış aramalar (doluysa sadece aday listesi üretir)"
+        default: ""
+        required: false
       hizalama_testi:
         description: "Test: Gemini kullanmadan altyazı-ses hizalamasını dene (espeak-ng)"
         type: boolean
@@ -64,10 +68,12 @@ jobs:
           print("Sınırlar:", align.scene_boundaries([words[:3], words[3:10], words[10:]], times))
           PY
 
-      - name: Stok video önbelleği
+      - name: Stok video ve müzik önbelleği
         uses: actions/cache@v4
         with:
-          path: .cache/stock
+          path: |
+            .cache/stock
+            .cache/music
           key: stock-${{ github.run_id }}
           restore-keys: stock-
 
@@ -89,6 +95,34 @@ jobs:
           gh release create "aday-${{ github.run_number }}" output/adaylar_*.png --target "${{ github.sha }}" \
             --title "Stok adayları #${{ github.run_number }}" --notes "$QUERIES" --prerelease
 
+      - name: Müzik aday listesi
+        if: inputs.muzik_aday != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUERIES: ${{ inputs.muzik_aday }}
+        run: |
+          mkdir -p output
+          python - <<'PY'
+          import os, json
+          from reels import music
+          lines = []
+          for q in [q.strip() for q in os.environ["QUERIES"].split(",") if q.strip()]:
+              lines.append(f"## {q}")
+              try:
+                  cands = music.search_candidates(q)[:10]
+              except Exception as e:
+                  lines.append(f"hata: {e}"); continue
+              for c in cands:
+                  path, _ = music.fetch("commons:" + c["title"])
+                  qy = music.quality(path) if path else {}
+                  lines.append(f"- {c['title']} | {c['duration']:.0f}s | {c['license']} | {c['artist']} | "
+                               f"kalite: {qy} | {c['desc']}")
+          open("output/muzik_adaylari.md", "w", encoding="utf-8").write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          PY
+          gh release create "muzik-${{ github.run_number }}" output/muzik_adaylari.md --target "${{ github.sha }}" \
+            --title "Müzik adayları #${{ github.run_number }}" --notes "$QUERIES" --prerelease
+
       - name: Seslendirme önbelleğini geri yükle
         uses: actions/cache/restore@v4
         with:
@@ -97,7 +131,7 @@ jobs:
           restore-keys: tts-
 
       - name: Video üret
-        if: ${{ !inputs.hizalama_testi && inputs.stok_aday == '' }}
+        if: ${{ !inputs.hizalama_testi && inputs.stok_aday == '' && inputs.muzik_aday == '' }}
         env:
           PYTHONUNBUFFERED: "1"
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -115,6 +149,10 @@ jobs:
           ig = d.get("instagram", {})
           text = ig.get("caption", "")
           tags = " ".join("#" + t.lstrip("#") for t in ig.get("hashtags", []))
+          import glob
+          credit = "".join(open(f, encoding="utf-8").read() for f in glob.glob("output/*_atif.txt")).strip()
+          if credit:
+              text = (text + "\n\n" + credit).strip()
           open("notes.md", "w", encoding="utf-8").write((text + "\n\n" + tags).strip() + "\n")
           PY
 
@@ -126,7 +164,7 @@ jobs:
           key: tts-${{ github.run_id }}
 
       - name: Videoyu MP4 olarak yayınla (Releases)
-        if: ${{ !inputs.hizalama_testi && inputs.stok_aday == '' }}
+        if: ${{ !inputs.hizalama_testi && inputs.stok_aday == '' && inputs.muzik_aday == '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           SENARYO: ${{ inputs.senaryo }}
