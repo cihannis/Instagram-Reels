@@ -497,6 +497,12 @@ def _single_request_tts(proj: Project, synth, cache_dir: str, work_dir: Path, vo
             sc.words = [(s - starts[k], e - starts[k]) for s, e in times[idx: idx + len(words[k])]]
             idx += len(words[k])
         log(f"  Hizalama tamam: sahne sınırları {', '.join(f'{c:.1f}' for c in cuts)} sn")
+    if os.environ.get("REELS_ALIGN_DEBUG"):
+        log("WHISPER: " + " | ".join(f"{w}@{a:.1f}" for w, a, _ in (hyp or [])))
+        if times:
+            flat = [w for ws in words for w in ws]
+            log("ESLESME: " + " | ".join(f"{w}@{a:.1f}" for w, (a, _) in zip(flat, times)))
+        raise SystemExit("Yalnızca hizalama denemesi (REELS_ALIGN_DEBUG).")
     else:
         tts.split_on_silences(full, [len(sc.text) + 8 for sc in proj.scenes], outs)
     for sc, o in zip(proj.scenes, outs):
