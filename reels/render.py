@@ -8,6 +8,8 @@ import re
 import shutil
 import subprocess
 import wave
+
+import numpy as np
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -40,6 +42,8 @@ class Scene:
     audio: str = ""
     duration: float = 0.0
     words: list | None = None  # Whisper'dan kelime zamanları (sahne başına göre), JSON'da verilmez
+    bleep: list = field(default_factory=list)  # biiplenecek kelime sıraları ({...} ile yazılanlar)
+    display: str | None = None  # altyazıda gösterilecek metin (küfürler #@!% olarak)
 
 
 @dataclass
@@ -248,7 +252,7 @@ def build_ass(proj: Project, out: str) -> str:
     pop = r"{\fscx85\fscy85\t(0,90,\fscx100\fscy100)}"
     for sc in proj.scenes:
         speech = sc.duration - proj.pause
-        chunks = _chunks(sc.caption or sc.text, proj.words_per_caption)
+        chunks = _chunks(sc.caption or sc.display or sc.text, proj.words_per_caption)
         timed = sc.words if (sc.words and not sc.caption and len(sc.words) == len(sc.text.split())) else None
         if timed:  # gerçek kelime zamanları (Whisper)
             wi = 0
@@ -286,6 +290,68 @@ def build_ass(proj: Project, out: str) -> str:
     Path(out).write_text("\n".join(lines) + "\n", encoding="utf-8")
     return out
 
+
+
+# ---------- Biip (sansür) ----------
+
+BLEEP_WORD = "biip"
+GRAWLIX = "#@!%"
+
+
+def _prepare_bleeps(sc: Scene) -> None:
+    """Metinde {kelime} ile işaretli küfürler: seslendirmeye "biip" gider (küfür Gemini'ye hiç gönderilmez),
+    altyazıda #@!% görünür, son videoda o kelimenin üstüne biip sesi basılır."""
+    if "{" not in sc.text:
+        return
+    tts_words, shown, idx = [], [], []
+    for i, w in enumerate(sc.text.split()):
+        m = re.match(r"^([^{]*)\{[^}]*\}(.*)$", w)
+        if m:
+            idx.append(i)
+            tts_words.append(m.group(1) + BLEEP_WORD + m.group(2))
+            shown.append(m.group(1) + GRAWLIX + m.group(2))
+        else:
+            tts_words.append(w)
+            shown.append(w)
+    sc.text, sc.display, sc.bleep = " ".join(tts_words), " ".join(shown), idx
+
+
+def _word_times(proj: Project, sc: Scene) -> list[tuple[float, float]]:
+    ws = sc.text.split()
+    if sc.words and len(sc.words) == len(ws):
+        return [tuple(x) for x in sc.words]
+    speech = max(0.1, sc.duration - proj.pause)
+    total = sum(len(w) + 1 for w in ws) or 1
+    out, t = [], 0.0
+    for w in ws:
+        d = speech * (len(w) + 1) / total
+        out.append((t, t + d))
+        t += d
+    return out
+
+
+def _apply_bleeps(proj: Project, wav_path: str) -> int:
+    """Anlatım sesinde işaretli kelimeleri susturup yerine 1 kHz biip koyar."""
+    with wave.open(wav_path, "rb") as w:
+        params = w.getparams()
+        a = np.frombuffer(w.readframes(params.nframes), dtype=np.int16).astype(np.float32)
+    rate, n, t0 = params.framerate, 0, 0.0
+    for sc in proj.scenes:
+        if sc.bleep:
+            times = _word_times(proj, sc)
+            for i in sc.bleep:
+                st, en = times[i]
+                i0, i1 = int((t0 + st - 0.03) * rate), int((t0 + en + 0.03) * rate)
+                i0, i1 = max(0, i0), min(len(a), max(i1, i0 + int(0.25 * rate)))
+                k = np.arange(i1 - i0)
+                env = np.minimum(1, np.minimum(k, k[::-1]) / (0.006 * rate))
+                a[i0:i1] = np.sin(2 * np.pi * 1000 * k / rate) * env * 0.32 * 32767
+                n += 1
+        t0 += sc.duration
+    with wave.open(wav_path, "wb") as w:
+        w.setparams(params)
+        w.writeframes(np.clip(a, -32768, 32767).astype(np.int16).tobytes())
+    return n
 
 # ---------- Ses ----------
 
@@ -377,6 +443,8 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
          cache_dir: str = ".cache/tts", log=print) -> str:
     proj = Project.load(script_path)
     proj.dry_run = dry_run
+    for sc in proj.scenes:
+        _prepare_bleeps(sc)
     synth = tts.synthesize_silent if dry_run else tts.synthesize
     os.makedirs(cache_dir, exist_ok=True)
     work = Path(output).with_suffix("").as_posix() + "_work"
@@ -436,6 +504,8 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
 
     # 3) Ses + altyazı + müzik
     narration = _concat_audio(proj, str(work_dir / "narration.wav"))
+    if any(sc.bleep for sc in proj.scenes):
+        log(f"Biip: {_apply_bleeps(proj, narration)} kelime sansürlendi.")
     ass = build_ass(proj, str(work_dir / "captions.ass"))
     total = sum(s.duration for s in proj.scenes)
     sub_filter = f"subtitles=filename='{ass}':fontsdir='{proj.resolve(proj.fonts_dir)}'"

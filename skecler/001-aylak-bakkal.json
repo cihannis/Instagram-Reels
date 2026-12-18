@@ -1,0 +1,32 @@
+{
+  "tts_mode": "single",
+  "max_duration": 45,
+  "caption_position": "bottom",
+  "hook": "İşsiz kalınca insan ne yapar?",
+  "scenes": [
+    {"text": "Rıza Dayı, bak! Baharatları alfabetik sıraya dizdim!", "speaker": "Selim", "setting": "kitchen",
+     "cast": [{"name": "Selim", "mood": "excited", "pose": "cheer", "action": "jump"}, {"name": "Rıza Dayı", "mood": "neutral"}]},
+    {"text": "Dün renklerine göre dizmemiş miydin sen?", "speaker": "Rıza Dayı", "setting": "kitchen",
+     "cast": [{"name": "Selim", "mood": "happy"}, {"name": "Rıza Dayı", "mood": "sleepy", "pose": "point"}],
+     "objects": [{"type": "question", "pos": "right", "size": 0.45, "anim": "float", "at": 0.3}]},
+    {"text": "Dün renk, bugün alfabe, yarın da son kullanma tarihine göre!", "speaker": "Selim", "setting": "kitchen",
+     "cast": [{"name": "Selim", "mood": "excited", "action": "dance"}, {"name": "Rıza Dayı", "mood": "surprised"}]},
+    {"text": "Evladım, bir iş başvurusu yaptın mı?", "speaker": "Rıza Dayı", "setting": "room",
+     "cast": [{"name": "Selim", "mood": "neutral"}, {"name": "Rıza Dayı", "mood": "sad"}]},
+    {"text": "Yapacağım dayı! Ama önce bulaşık süngerlerini boylarına göre dizeceğim.", "speaker": "Selim", "setting": "room",
+     "cast": [{"name": "Selim", "mood": "happy", "pose": "wave"}, {"name": "Rıza Dayı", "mood": "angry"}]},
+    {"text": "Atalarımız boşuna dememiş evladım…", "speaker": "Rıza Dayı", "setting": "room",
+     "cast": [{"name": "Selim", "mood": "surprised"}, {"name": "Rıza Dayı", "mood": "angry", "action": "shiver"}]},
+    {"text": "Aylak bakkal {taşaklarını} tartar!", "speaker": "Rıza Dayı", "setting": "room",
+     "cast": [{"name": "Selim", "mood": "surprised"}, {"name": "Rıza Dayı", "mood": "angry", "pose": "point"}],
+     "card": {"text": "Aylak bakkal\nt*şaklarını tartar.", "sub": "Atalar ne demiş?", "color": "#EF4444", "y": 0.3, "at": 0.2}},
+    {"text": "Ama dayı, ben bakkal değilim ki!", "speaker": "Selim", "setting": "room",
+     "cast": [{"name": "Selim", "mood": "surprised", "pose": "point"}, {"name": "Rıza Dayı", "mood": "neutral"}]},
+    {"text": "Belli oluyor evladım, belli oluyor.", "speaker": "Rıza Dayı", "setting": "room",
+     "cast": [{"name": "Selim", "mood": "sad"}, {"name": "Rıza Dayı", "mood": "sleepy", "action": "walk_out"}]}
+  ],
+  "instagram": {
+    "caption": "Rıza Dayı yine haklı çıktı 😂 Senin evde de bir Selim var mı? Etiketle! 👇",
+    "hashtags": ["atasözü", "komedi", "mizah", "skeç", "türkmizahı", "komikvideolar", "reels", "keşfet", "atalarımız", "gülmekgaranti"]
+  }
+}

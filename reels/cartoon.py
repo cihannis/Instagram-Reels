@@ -1018,7 +1018,7 @@ def _adult_body(img: Image.Image, p: Painter, skin, acc: dict, arms: tuple[int, 
             hp.part(E(_X(0), _Y(304), _R(52), _R(24)), skin, outline=None, spec=0.12, sss=1.0)
         if style == "bald":
             for side in (-1, 1):
-                hp.part(RE(_X(side * 128), _Y(205), _R(28), _R(60), side * 0.15), hair)
+                hp.part(RE(_X(side * 126), _Y(168), _R(20), _R(44), side * 0.35), hair)
         else:
             cap = "short" if style in ("bun", "long", "bob", "ponytail") else style
             hp.part(_hair_cap(cap), hair, width=4 * SS)

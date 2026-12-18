@@ -1,0 +1,20 @@
+{
+  "Rıza Dayı": {
+    "kind": "adult", "color": "#E8B98F", "hair": "#9CA3AF", "hair_style": "bald", "outfit": "shirt",
+    "shirt": "#F1F5F9", "pants": "#4B5563", "belly": true, "mustache": true,
+    "voice": "Algenib",
+    "style": "60 yaşında, huysuz ama sevimli bir mahalle dayısı gibi; ağır, bıkkın, iğneleyici ve komik bir tonla, doğal Türkçe konuş"
+  },
+  "Selim": {
+    "kind": "adult", "color": "#E2B48C", "hair": "#1C1917", "hair_style": "curly", "outfit": "hoodie",
+    "shirt": "#7C3AED", "pants": "#1E3A8A", "beard": true,
+    "voice": "Puck",
+    "style": "28 yaşında, enerjik, biraz saf ve kendini çok akıllı sanan bir genç adam gibi; hızlı, heyecanlı ve komik bir tonla konuş"
+  },
+  "Nermin Teyze": {
+    "kind": "adult", "color": "#F0C4A0", "hair": "#7C2D12", "hair_style": "bun", "outfit": "dress",
+    "shirt": "#DB2777",
+    "voice": "Kore",
+    "style": "55 yaşında, her şeye karışan, dedikoducu ve dramatik bir komşu teyze gibi; abartılı ve komik bir tonla konuş"
+  }
+}

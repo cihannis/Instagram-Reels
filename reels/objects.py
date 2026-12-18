@@ -254,6 +254,8 @@ def card_sprite(text: str, sub: str = "", color: str = "#FDE047") -> Image.Image
     f1 = ImageFont.truetype(FONT_BOLD, 120 * SS)
     f2 = ImageFont.truetype(FONT_BOLD, 52 * SS)
     tmp = ImageDraw.Draw(Image.new("L", (1, 1)))
+    if "\n" in text:
+        return _multiline_card(text, sub, color)
     tw = tmp.textlength(text, font=f1)
     sw = tmp.textlength(sub, font=f2) if sub else 0
     w = int(max(tw, sw) + 120 * SS)
@@ -276,6 +278,39 @@ def card_sprite(text: str, sub: str = "", color: str = "#FDE047") -> Image.Image
         size -= 6 * SS
         f1 = ImageFont.truetype(FONT_BOLD, size)
     d.text((cx, y), text, font=f1, anchor="mm", fill="white", stroke_width=9 * SS, stroke_fill=OL)
+    return img.resize((img.width // SS, img.height // SS), Image.LANCZOS)
+
+
+def _multiline_card(text: str, sub: str, color: str) -> Image.Image:
+    """Çok satırlı kart (atasözü gibi uzun sözler için). Satırlar "\n" ile ayrılır."""
+    lines = text.split("\n")
+    tmp = ImageDraw.Draw(Image.new("L", (1, 1)))
+    maxw = (W - 120) * SS
+    size = 92 * SS
+    while size > 36 * SS:
+        f1 = ImageFont.truetype(FONT_BOLD, size)
+        if max(tmp.textlength(ln, font=f1) for ln in lines) <= maxw - 80 * SS:
+            break
+        size -= 4 * SS
+    f2 = ImageFont.truetype(FONT_BOLD, 46 * SS)
+    lh = int(size * 1.18)
+    top = 80 * SS if sub else 45 * SS
+    w = int(min(maxw, max(tmp.textlength(ln, font=f1) for ln in lines) + 110 * SS))
+    if sub:
+        w = max(w, int(tmp.textlength(sub, font=f2) + 110 * SS))
+    h = top + lh * len(lines) + 40 * SS
+    img = Image.new("RGBA", (w + 40 * SS, h + 40 * SS), (0, 0, 0, 0))
+    p = Painter(img, depth=0.35, ao=0.0, auto_outline=False)
+    p.part(lambda d, f, o, ww: d.rounded_rectangle([20 * SS, 20 * SS, 20 * SS + w, 20 * SS + h], 46 * SS, fill=f,
+                                                   outline=o, width=ww), _rgb(color), outline=OL, width=8 * SS,
+           spec=0.4)
+    d = ImageDraw.Draw(img)
+    cx = 20 * SS + w / 2
+    if sub:
+        d.text((cx, 20 * SS + 52 * SS), sub, font=f2, anchor="mm", fill=_shade(color, 0.35))
+    for k, ln in enumerate(lines):
+        y = 20 * SS + top + lh * k + lh / 2
+        d.text((cx, y), ln, font=f1, anchor="mm", fill="white", stroke_width=8 * SS, stroke_fill=OL)
     return img.resize((img.width // SS, img.height // SS), Image.LANCZOS)
 
 
