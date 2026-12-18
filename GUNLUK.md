@@ -14,6 +14,10 @@ Her gün bir "Can Merak Ediyor" bölümü üretilir ve videosu sohbete gönderil
    - Video **60 sn'yi geçmez** (`max_duration: 62`); dry-run süresi 45–55 sn olmalı.
    - En az 4 sahnede konuyu gösteren **nesne** (`objects`, bkz. `reels/objects.py`), en az 2 **bilgi kartı**
      (`card`, en fazla 3 kelime, BÜYÜK harf: "7 RENK!"). Nesne yoksa en yakın olanı seç (sun, earth, lightbulb…).
+   - **Ses efektleri zorunlu:** `sound_effects: false` asla kullanılmaz. Efektler sahne bilgisinden gelir; her bölümde
+     en az 1 `jump`, 1 `walk_in`, 2 `surprised`, 1 `cheer` veya `confetti` olsun (kayma düdüğü+boing, adımlar,
+     "vuuup", çan). Nesne çıkınca "pop" (+ soru işaretinde tık-tık, bulutta gürleme, balık/ahtapotta blup),
+     kart açılınca "tada", geçişlerde "whoosh", açılışta parıltı, sonda çan çalar.
    - Mekânlar: meadow, forest, night, beach, city, space, room, underwater, sunset, kitchen, classroom, lab.
    - `instagram.caption` (emoji'li, kısa) ve 8–12 `hashtags`.
 4. `python -m reels make bolumler/NNN-….json --dry-run -o output/test.mp4` ile dene, bir kareye bak.

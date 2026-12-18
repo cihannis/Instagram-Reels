@@ -63,7 +63,7 @@ class Project:
     max_duration: float = 62.0  # aşılırsa ses en fazla %15 hızlandırılır
     brand: bool = True  # köşe logosu, kullanıcı adı, "Takip et" kartı, kapak
     sound_effects: bool = True
-    sfx_volume: float = 0.28
+    sfx_volume: float = 0.5
     instagram: dict = field(default_factory=dict)  # {"caption": ..., "hashtags": [...]} (videoya etkisi yok)
     transition: str = "fade"
     transition_duration: float = 0.35
@@ -475,13 +475,17 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
     vchain = (";".join(vparts) + ";") if vparts else ""
     vfilter = f"{vchain}{prev}{sub_filter},fade=t=in:st=0:d=0.25,fade=t=out:st={max(0, total - 0.4):.2f}:d=0.4[v]"
     amix_in = [f"[{na}:a]"]
-    if sfx_idx is not None:
-        amix_in.append(f"[{sfx_idx}:a]")
     apre = ""
+    if sfx_idx is not None:
+        # Konuşma sırasında efektleri biraz kıs (ducking): ses hep net duyulsun, aralarda efektler parlasın.
+        apre = (f"[{na}:a]asplit=2[nv][nk];[{sfx_idx}:a]aresample=48000[sx];"
+                f"[nk]aresample=48000[nk2];"
+                f"[sx][nk2]sidechaincompress=threshold=0.06:ratio=2:attack=8:release=250:makeup=1[sxd];")
+        amix_in = ["[nv]", "[sxd]"]
     if proj.music:
         cmd += ["-stream_loop", "-1", "-i", proj.resolve(proj.music)]
         fade = max(0.0, total - 1.5)
-        apre = f"[{nxt}:a]volume={proj.music_volume},afade=t=out:st={fade:.2f}:d=1.5[m];"
+        apre += f"[{nxt}:a]volume={proj.music_volume},afade=t=out:st={fade:.2f}:d=1.5[m];"
         amix_in.append("[m]")
     if len(amix_in) > 1:
         afilter = f"{apre}{''.join(amix_in)}amix=inputs={len(amix_in)}:duration=first:normalize=0[a]"

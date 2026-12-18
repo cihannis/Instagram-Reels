@@ -108,8 +108,10 @@ Hareketler: float, pulse, spin, shake, flash.
 
 ### Marka, ses efektleri, kapak
 - `kanal.json`: `series` (köşedeki rozet), `username` (rozet altında `@ad`; sonda "TAKİP ET!" kartı), `tagline`.
-- Geçişlerde "whoosh", zıplamada "boing", nesne/kartlarda "pop" gibi efektler otomatik eklenir
-  (`"sound_effects": false` ile kapatılır, `sfx_volume` ile ayarlanır).
+- Ses efektleri her videoda otomatik: açılışta parıltı, geçişlerde whoosh, zıplamada kayma düdüğü + boing,
+  yürüyüşte adımlar, şaşırmada "vuuup", titremede "brrr", nesnede pop (soru: tık-tık, bulut: gürleme,
+  balık/ahtapot: blup), kartta "tada", sevinçte ve sonda çan. Efektsiz sahne kalmaz.
+  Konuşma sırasında efektler ~6 dB kısılır (ducking) ki ses net kalsın. Seviye: `sfx_volume` (0.5).
 - Her videonun yanında `<ad>_kapak.png` (1080x1920 kapak) üretilir. `"brand": false` hepsini kapatır.
 
 ### Altyazı-ses hizalaması
