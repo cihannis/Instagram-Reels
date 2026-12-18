@@ -141,6 +141,25 @@ def _gradient_png(spec: str, out: str) -> str:
     return out
 
 
+def _add_social(proj: Project, channel: dict) -> None:
+    """Seyahat temasında son sahneye 'Beğen · Paylaş · Takip et' hatırlatıcısı ekler.
+    Anlatımda 'beğen' kelimesi geçiyorsa tam o ana, yoksa sahnenin son 3 saniyesine yerleşir."""
+    if not proj.brand or channel.get("style") != "travel" or not proj.scenes:
+        return
+    sc = proj.scenes[-1]
+    if not (sc.stock or sc.graphics) or any(g.get("type") == "social" for g in sc.graphics):
+        return
+    at = max(0.2, sc.duration - 3.0)
+    ws = sc.text.split()
+    if sc.words and len(sc.words) == len(ws):
+        for k, w in enumerate(ws):
+            if w.lower().strip(",.!?;:").startswith(("beğen", "begen")):
+                at = max(0.1, float(sc.words[k][0]) - 0.15)
+                break
+    sc.graphics = list(sc.graphics) + [{"type": "social", "at": round(at, 2), "y": channel.get("social_y", 0.115),
+                                        "follow": channel.get("cta", "TAKİP ET")}]
+
+
 def _scene_clip(proj: Project, scene: Scene, idx: int, work: Path, extra: float = 0.0,
                 wipe_in: bool = False, wipe_out: bool = False) -> str:
     out = str(work / f"scene_{idx:03d}.mp4")
@@ -153,7 +172,8 @@ def _scene_clip(proj: Project, scene: Scene, idx: int, work: Path, extra: float 
         return mograph.render_scene(out, duration=scene.duration + extra, stock_query=scene.stock,
                                    graphics=scene.graphics, idx=idx, accent=proj.accent,
                                    wipe_in=wipe_in, wipe_out=wipe_out,
-                                   progress=(idx, len(proj.scenes)) if proj.progress_bar else None)
+                                   progress=(sum(s.duration for s in proj.scenes[:idx]), sum(s.duration for s in proj.scenes))
+                                   if proj.progress_bar else None)
 
     if scene.setting or scene.cast:
         cast = []
@@ -515,6 +535,8 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
     # "wipe": kod tabanlı perde geçişi; perde sahne içinde çizilir, kesme perdenin arkasında kalır
     extras = [T if (i < len(proj.scenes) - 1 and trans[i] not in ("none", "wipe")) else 0.0 for i in range(len(proj.scenes))]
     last = len(proj.scenes) - 1
+    channel = brand.load_channel(proj.base_dir)
+    _add_social(proj, channel)
     log(f"{len(proj.scenes)} sahne çiziliyor…")
     with ProcessPoolExecutor(max_workers=max(1, min(len(proj.scenes), os.cpu_count() or 2))) as ex:
         futs = [ex.submit(_scene_clip, proj, sc, i, work_dir, extras[i],
@@ -530,7 +552,6 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
     total = sum(s.duration for s in proj.scenes)
     sub_filter = f"subtitles=filename='{ass}':fontsdir='{proj.resolve(proj.fonts_dir)}'"
 
-    channel = brand.load_channel(proj.base_dir)
     cmd = ["ffmpeg", "-y"]
     for c in clips:
         cmd += ["-i", c]
@@ -611,7 +632,7 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
     log("Final video oluşturuluyor…")
     run(cmd)
     if proj.brand and not cartoon_mode:  # gerçek video: kanca sahnesi tam açıldığı an kapak olur
-        at = max(0.5, proj.scenes[0].duration - 0.4)
+        at = max(0.5, proj.scenes[0].duration - 0.9)  # geçiş bulanıklığından önce
         run(["ffmpeg", "-y", "-v", "error", "-ss", f"{at:.2f}", "-i", output, "-frames:v", "1", cover_path])
         log(f"Kapak: {cover_path}")
     if not keep_work:

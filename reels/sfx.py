@@ -418,10 +418,15 @@ def events_for(scenes, transitions: list[str]) -> list[tuple[float, str, float]]
             elif kind == "flag":
                 ev.append((at, "sparkle", 0.7))
             elif kind == "cta":
-                ev.append((at, "bell", 0.8))
+                ev.append((at, "whoosh_short", 0.6))
+            elif kind == "social":  # beğen · paylaş · takip et: her düğmede pop, dokunuşta tık
+                for k in range(3):
+                    ev.append((at + k * 0.18, "ui_pop", 0.6))
+                    ev.append((at + 0.75 + k * 0.45, "wood_tick", 0.6))
+                ev.append((at + 0.75 + 2 * 0.45 + 0.1, "bell", 0.7))
             else:  # title
                 ev.append((at, "ui_pop", 0.6))
-        if i == n - 1:
+        if i == n - 1 and not any(g.get("type") == "social" for g in (getattr(sc, "graphics", None) or [])):
             ev.append((t + max(0.0, sc.duration - 2.9), "chime", 1.0))  # "Takip et" kartı
         if len(ev) == before:
             ev.append((t + 0.1, "pop", 0.6))  # sessiz sahne kalmasın

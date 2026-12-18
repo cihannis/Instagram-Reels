@@ -4,7 +4,7 @@
   "style": "Enerjik ve samimi bir seyahat içerik üreticisi gibi; heyecanlı ama net, anlaşılır ve doğal bir Türkçe ile konuş",
   "max_duration": 62,
   "caption_position": "bottom",
-  "accent": "#FACC15",
+  "accent": "#C8102E",
   "scenes": [
     {
       "text": "Gürcistan'a pasaportsuz, sadece kimlikle gidebileceğini biliyor muydun?",
@@ -21,7 +21,11 @@
           "type": "flag",
           "emoji": "🇬🇪",
           "y": 0.42,
-          "at": 0.6
+          "at": 0.6,
+          "label": "Gürcistan",
+          "value": "₾",
+          "postmark": "TBILISI",
+          "date": "GEORGIA"
         }
       ]
     },
@@ -33,17 +37,19 @@
           "type": "stamp",
           "text": "VİZESİZ",
           "sub": "1 yıla kadar kalış",
-          "color": "#16A34A",
-          "y": 0.3,
-          "at": 0.5
+          "color": "#1D6B3A",
+          "y": 0.14,
+          "at": 0.5,
+          "top": "TBS · GEORGIA"
         },
         {
           "type": "tag",
           "icon": "🪪",
           "label": "Gerekli belge",
           "value": "Yeni tip *çipli kimlik*",
-          "y": 0.5,
-          "at": 1.6
+          "y": 0.46,
+          "at": 1.6,
+          "code": "KİMLİK"
         }
       ]
     },
@@ -54,10 +60,11 @@
         {
           "type": "stamp",
           "text": "DİKKAT!",
-          "color": "#DC2626",
-          "y": 0.27,
+          "color": "#B91C1C",
+          "y": 0.14,
           "at": 0.2,
-          "rotate": 6
+          "rotate": 6,
+          "top": "GİRİŞ ŞARTI"
         },
         {
           "type": "tag",
@@ -65,8 +72,9 @@
           "label": "1 Ocak 2026'dan beri",
           "value": "Sigorta *zorunlu*",
           "side": "right",
-          "y": 0.47,
-          "at": 1.4
+          "y": 0.46,
+          "at": 1.4,
+          "code": "SAĞLIK"
         }
       ]
     },
@@ -104,7 +112,8 @@
           "label": "Gidiş-dönüş uçak bileti",
           "value": "*5.000 – 9.000 TL*",
           "y": 0.3,
-          "at": 0.3
+          "at": 0.3,
+          "code": "IST⇄TBS"
         }
       ]
     },
@@ -119,7 +128,8 @@
           "value": "*2.000 – 4.000 TL*",
           "side": "right",
           "y": 0.3,
-          "at": 0.3
+          "at": 0.3,
+          "code": "OTEL"
         }
       ]
     },
@@ -133,7 +143,8 @@
           "label": "Günlük harcama (kişi başı)",
           "value": "*1.500 – 4.000 TL*",
           "y": 0.3,
-          "at": 0.3
+          "at": 0.3,
+          "code": "GÜNLÜK"
         }
       ]
     },
@@ -162,16 +173,18 @@
               "text": "Harcama",
               "value": "4,5–12 bin"
             }
-          ]
+          ],
+          "title": "TİFLİS · 3 GECE",
+          "subtitle": "kişi başı · Aralık 2026"
         },
         {
           "type": "counter",
-          "label": "Toplam (kişi başı)",
+          "label": "Toplam",
           "from": 0,
           "to": 15000,
           "to2": 33000,
           "suffix": " TL",
-          "note": "3 gece · Aralık 2026 fiyatları",
+          "note": "tahmini · tarihe göre değişir",
           "y": 0.44,
           "at": 1.4,
           "dur": 1.8
@@ -179,15 +192,15 @@
       ]
     },
     {
-      "text": "Sıradaki ülkeyi yorumlara yaz, bu videoyu kaydet!",
+      "text": "Sıradaki ülkeyi yorumlara yaz! Beğen, paylaş ve takip etmeyi unutma!",
       "stock": "pixabay:41294|kazbegi",
       "graphics": [
         {
-          "type": "title",
-          "text": "Sıradaki ülke?\n*Yorumlara yaz!*",
-          "y": 0.42,
-          "size": 96,
-          "at": 0.1
+          "type": "cta",
+          "text": "Sıradaki durak *neresi?*",
+          "sub": "Yorumlara yaz ✍️",
+          "y": 0.3,
+          "at": 0.15
         }
       ]
     }

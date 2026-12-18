@@ -42,10 +42,27 @@ def _cropdetect(path: str, start: float) -> str:
         return ""
 
 
+WHIP = 0.26  # kamera savurması süresi (sn), kesmenin her iki yanında
+
+
+def _whip(dur: float, wipe_in: bool, wipe_out: bool) -> str:
+    """Kesmeyi gizleyen yatay hareket bulanıklığı (whip pan). Kesme, bulanıklığın en yoğun anına denk gelir."""
+    parts = []
+    if wipe_out:
+        parts.append(f"pow(clip((T-{dur - WHIP:.3f})/{WHIP},0,1),2)")
+    if wipe_in:
+        parts.append(f"pow(clip(1-T/{WHIP},0,1),2)")
+    if not parts:
+        return ""
+    k = parts[0] if len(parts) == 1 else f"max({parts[0]},{parts[1]})"
+    return (f",split[wa][wb];[wb]scale=40:{H}:flags=area,scale={W}:{H}:flags=bicubic[wbb];"
+            f"[wa][wbb]blend=all_expr='A*(1-{k})+B*{k}'")
+
+
 def render_scene(out: str, *, duration: float, stock_query: str | list | None, graphics: list, idx: int,
                  accent: str = "#FACC15", fallback: tuple[str, str] = ("#0F172A", "#1D4ED8"),
                  shade: bool = True, darken: float = 0.12, wipe_in: bool = False, wipe_out: bool = False,
-                 progress: tuple[int, int] | None = None) -> str:
+                 progress: tuple[float, float] | None = None) -> str:
     dur = max(0.5, duration)
     queries = stock_query if isinstance(stock_query, list) else ([stock_query] if stock_query else [])
     clip = None
@@ -56,8 +73,8 @@ def render_scene(out: str, *, duration: float, stock_query: str | list | None, g
 
     spec = {"duration": dur, "fps": FPS, "elements": graphics or [], "accent": accent, "shade": shade,
             "wipe": wipe_out, "wipe_in": wipe_in, "wipe_dir": 1}
-    if progress:
-        spec["progress"] = {"index": progress[0], "count": progress[1]}
+    if progress:  # (sahnenin videodaki başlangıcı, video toplam süresi) — üstteki uçuş çizgisi için
+        spec["progress"] = {"start": progress[0], "total": progress[1]}
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
         json.dump(spec, f, ensure_ascii=False)
         spec_path = f.name
@@ -78,7 +95,7 @@ def render_scene(out: str, *, duration: float, stock_query: str | list | None, g
         cmd += ["-f", "lavfi", "-i", f"gradients=s={W}x{H}:c0={c0}:c1={c1}:x0=0:y0=0:x1={W}:y1={H}:speed=0.02:r={FPS}"]
         bg = f"[0:v]setsar=1[bg]"
     cmd += ["-f", "image2pipe", "-framerate", str(FPS), "-c:v", "png", "-i", "-",
-            "-filter_complex", f"{bg};[bg][1:v]overlay=0:0:format=auto:shortest=1,format=yuv420p[v]",
+            "-filter_complex", f"{bg};[bg][1:v]overlay=0:0:format=auto:shortest=1,format=yuv420p{_whip(dur, wipe_in, wipe_out)}[v]",
             "-map", "[v]", "-t", f"{dur:.3f}", "-r", str(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "19",
             "-pix_fmt", "yuv420p", "-an", out]
     env = dict(os.environ)

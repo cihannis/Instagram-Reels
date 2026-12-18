@@ -2,5 +2,8 @@
   "series": "Buradan Oraya",
   "username": "",
   "badge_icon": "✈",
-  "tagline": "Her gün yeni bir ülke!"
+  "tagline": "Her gün yeni bir rota!",
+  "style": "travel",
+  "accent": "#C8102E",
+  "cta": "TAKİP ET"
 }
