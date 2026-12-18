@@ -27,6 +27,21 @@ def _probe_duration(path: str) -> float:
         return 0.0
 
 
+def _cropdetect(path: str, start: float) -> str:
+    """Kaynaktaki siyah bantları bulur (letterbox); 'crop=w:h:x:y,' döner ya da boş."""
+    try:
+        err = subprocess.run(["ffmpeg", "-v", "info", "-ss", f"{start + 0.5:.2f}", "-i", path, "-t", "2",
+                              "-vf", "cropdetect=limit=24:round=2", "-f", "null", "-"],
+                             capture_output=True, text=True).stderr
+        crops = [ln.split("crop=")[-1].strip() for ln in err.splitlines() if "crop=" in ln]
+        if not crops:
+            return ""
+        w, h, x, y = map(int, crops[-1].split(":"))
+        return f"crop={w}:{h}:{x}:{y}," if w > 100 and h > 100 else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def render_scene(out: str, *, duration: float, stock_query: str | list | None, graphics: list, idx: int,
                  accent: str = "#FACC15", fallback: tuple[str, str] = ("#0F172A", "#1D4ED8"),
                  shade: bool = True, darken: float = 0.12) -> str:
@@ -50,7 +65,8 @@ def render_scene(out: str, *, duration: float, stock_query: str | list | None, g
         cmd += ["-ss", f"{start:.2f}", "-stream_loop", "-1", "-i", clip]
         # dikey kapla, hafif yakınlaş ve yatay kay (her sahnede farklı yön)
         d = 1 if idx % 2 == 0 else -1
-        bg = (f"[0:v]fps={FPS},scale=w='if(gt(a,{W}/{H}),-2,{int(W * 1.12)})':h='if(gt(a,{W}/{H}),{int(H * 1.12)},-2)',"
+        crop0 = _cropdetect(clip, start)
+        bg = (f"[0:v]fps={FPS},{crop0}scale=w='if(gt(a,{W}/{H}),-2,{int(W * 1.12)})':h='if(gt(a,{W}/{H}),{int(H * 1.12)},-2)',"
               f"crop={W}:{H}:x='(iw-{W})/2+{d}*(iw-{W})/2*0.8*(t/{dur:.3f}-0.5)':y='(ih-{H})/2',"
               f"eq=brightness={-darken:.2f}:saturation=1.12,setsar=1[bg]")
     else:

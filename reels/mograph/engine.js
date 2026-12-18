@@ -40,12 +40,16 @@
       box.style.top = (g.y ?? 0.16) * H + 'px';
       box.style.fontSize = (g.size || 96) + 'px';
       const words = [];
-      String(g.text).split(/\n/).forEach((line, li) => {
+      // *vurgu* birden çok kelimeyi kapsayabilir: önce satırı parçala, sonra kelimelere böl
+      String(g.text).split(/\n/).forEach(line => {
         const ln = el('div', 'line');
-        line.split(' ').filter(Boolean).forEach(w => {
-          const sp = el('span', 'word', rich(w));
-          ln.appendChild(sp); ln.appendChild(document.createTextNode(' '));
-          words.push(sp);
+        line.split(/(\*[^*]+\*)/).filter(Boolean).forEach(part => {
+          const hl = part.startsWith('*') && part.endsWith('*');
+          part.replace(/^\*|\*$/g, '').split(' ').filter(Boolean).forEach(w => {
+            const sp = el('span', 'word' + (hl ? ' hl' : ''), esc(w));
+            ln.appendChild(sp); ln.appendChild(document.createTextNode(' '));
+            words.push(sp);
+          });
         });
         box.appendChild(ln);
       });

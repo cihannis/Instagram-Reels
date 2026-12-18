@@ -11,6 +11,10 @@ on:
         description: "Test: Gemini kullanmadan sessiz üret"
         type: boolean
         default: false
+      stok_aday:
+        description: "Stok video adayları: virgülle ayrılmış aramalar (doluysa sadece küçük resim sayfası üretir)"
+        default: ""
+        required: false
       hizalama_testi:
         description: "Test: Gemini kullanmadan altyazı-ses hizalamasını dene (espeak-ng)"
         type: boolean
@@ -67,6 +71,24 @@ jobs:
           key: stock-${{ github.run_id }}
           restore-keys: stock-
 
+      - name: Stok aday sayfası
+        if: inputs.stok_aday != ''
+        env:
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          QUERIES: ${{ inputs.stok_aday }}
+        run: |
+          mkdir -p output
+          python - <<'PY'
+          import os
+          from reels import stock
+          qs = [q.strip() for q in os.environ["QUERIES"].split(",") if q.strip()]
+          for i in range(0, len(qs), 6):
+              stock.contact_sheet(qs[i:i + 6], f"output/adaylar_{i // 6 + 1}.png")
+          PY
+          gh release create "aday-${{ github.run_number }}" output/adaylar_*.png --target "${{ github.sha }}" \
+            --title "Stok adayları #${{ github.run_number }}" --notes "$QUERIES" --prerelease
+
       - name: Seslendirme önbelleğini geri yükle
         uses: actions/cache/restore@v4
         with:
@@ -75,7 +97,7 @@ jobs:
           restore-keys: tts-
 
       - name: Video üret
-        if: ${{ !inputs.hizalama_testi }}
+        if: ${{ !inputs.hizalama_testi && inputs.stok_aday == '' }}
         env:
           PYTHONUNBUFFERED: "1"
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -104,7 +126,7 @@ jobs:
           key: tts-${{ github.run_id }}
 
       - name: Videoyu MP4 olarak yayınla (Releases)
-        if: ${{ !inputs.hizalama_testi }}
+        if: ${{ !inputs.hizalama_testi && inputs.stok_aday == '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           SENARYO: ${{ inputs.senaryo }}
