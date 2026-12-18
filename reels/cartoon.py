@@ -26,13 +26,17 @@ SS = 2  # kenar yumuşatma için süper örnekleme
 GROUND_Y = 1330  # karakterlerin ayak hizası
 OL = (34, 28, 48)  # çizgi rengi
 
-KINDS = ("child", "fox", "cat", "dog", "bear", "rabbit", "owl", "penguin", "frog", "blob")
-HAIR_STYLES = ("short", "curly", "spiky", "bob", "ponytail", "pigtails", "long")
-OUTFITS = ("tshirt", "dress", "hoodie")
+KINDS = ("adult", "child", "fox", "cat", "dog", "bear", "rabbit", "owl", "penguin", "frog", "blob")
+HAIR_STYLES = ("short", "curly", "spiky", "bob", "ponytail", "pigtails", "long", "bald", "bun")
+OUTFITS = ("tshirt", "dress", "hoodie", "shirt", "suit")
 CHILD_DEFAULTS = {"hair": "#3B2314", "hair_style": "short", "shirt": "#EF4444", "pants": "#1D4ED8",
                   "shoes": "#1F2937", "outfit": "tshirt", "freckles": False}
+ADULT_DEFAULTS = {"hair": "#2B1B12", "hair_style": "short", "shirt": "#2563EB", "pants": "#374151",
+                  "shoes": "#1F2937", "outfit": "shirt", "tie": "#DC2626", "beard": False, "mustache": False,
+                  "belly": False, "freckles": False}
+HUMAN_KEYS = frozenset(CHILD_DEFAULTS) | frozenset(ADULT_DEFAULTS)
 DEFAULT_COLORS = {
-    "child": "#F1C9A5", "fox": "#F97316", "cat": "#94A3B8", "dog": "#D6A266", "bear": "#92400E", "rabbit": "#F5F5F4",
+    "adult": "#E8B98F", "child": "#F1C9A5", "fox": "#F97316", "cat": "#94A3B8", "dog": "#D6A266", "bear": "#92400E", "rabbit": "#F5F5F4",
     "owl": "#8B5E3C", "penguin": "#334155", "frog": "#4ADE80", "blob": "#22C55E",
 }
 MOODS = ("happy", "neutral", "excited", "surprised", "sad", "angry", "sleepy")
@@ -604,7 +608,24 @@ FACE = {  # göz y'si, göz aralığı, göz boyu, ağız uzaklığı
     "frog": dict(ey=95, ex=72, eye=(40, 42), my=170),
     "blob": dict(ey=290, ex=62, eye=(42, 48), my=95),
     "child": dict(ey=228, ex=56, eye=(31, 37), my=78),
+    "adult": dict(ey=222, ex=56, eye=(29, 33), my=80),
 }
+
+# Yetişkinde kafa, çocuk kafası koordinatlarında çizilip küçültülür.
+ADULT_HEAD_SCALE = 0.7
+CHILD_HEAD_C = 212   # çocuk kafa merkezi (tasarım y)
+ADULT_HEAD_C = 140   # yetişkin kafa merkezi (tasarım y)
+
+
+def _scaled_layer(img: Image.Image, draw, scale: float = ADULT_HEAD_SCALE) -> None:
+    """`draw(layer)` çocuk-kafa koordinatlarında çizer; sonuç küçültülüp yetişkin kafa yerine konur."""
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    draw(layer)
+    w, h = img.size
+    small = layer.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.LANCZOS)
+    cx, cy_src, cy_dst = w / 2, _Y(CHILD_HEAD_C), _Y(ADULT_HEAD_C)
+    off = (round(cx - cx * scale), round(cy_dst - cy_src * scale))
+    img.alpha_composite(small, off) if off[0] >= 0 and off[1] >= 0 else img.paste(small, off, small)
 
 
 def _X(x):
@@ -635,12 +656,12 @@ def _accs(accessory: str) -> dict[str, tuple[int, int, int]]:
     return out
 
 
-def _arm_shape(side: int, angle_deg: float, rx=30, ry=62, shoulder=(110, 380)):
+def _arm_shape(side: int, angle_deg: float, rx=30, ry=62, shoulder=(110, 380), length=100):
     a = math.radians(angle_deg)
     dx, dy = side * math.sin(a), math.cos(a)
     sx, sy = side * shoulder[0], shoulder[1]
-    cx, cy = sx + dx * 50, sy + dy * 50
-    hand = (sx + dx * 100, sy + dy * 100)
+    cx, cy = sx + dx * length / 2, sy + dy * length / 2
+    hand = (sx + dx * length, sy + dy * length)
     return RE(_X(cx), _Y(cy), _R(rx), _R(ry), -side * a), hand
 
 
@@ -652,6 +673,9 @@ def _body(kind: str, color: str, accessory: str, arms: tuple[int, int], night: b
                 auto_outline=True)
     if kind == "child":
         _child_body(p, _rgb(color), _accs(accessory), arms, {**CHILD_DEFAULTS, **dict(extra)})
+        return img
+    if kind == "adult":
+        _adult_body(img, p, _rgb(color), _accs(accessory), arms, {**ADULT_DEFAULTS, **dict(extra)}, night)
         return img
     base = _rgb(color)
     dark, light = _shade(base, 0.62), _shade(base, 1.55)
@@ -916,6 +940,115 @@ def _child_body(p: Painter, skin, acc: dict, arms: tuple[int, int], o: dict) -> 
         p.part(shape, sleeve)
         p.part(E(_X(hand[0]), _Y(hand[1]), _R(23), _R(23)), skin, spec=0.12, sss=1.0)
 
+
+def _adult_body(img: Image.Image, p: Painter, skin, acc: dict, arms: tuple[int, int], o: dict, night: bool) -> None:
+    hair, shirt, pants, shoes = _rgb(o["hair"]), _rgb(o["shirt"]), _rgb(o["pants"]), _rgb(o["shoes"])
+    style, outfit = o["hair_style"], o["outfit"]
+    rr = lambda box, r: (lambda d, f, oo, w: d.rounded_rectangle([_X(box[0]), _Y(box[1]), _X(box[2]), _Y(box[3])],  # noqa: E731
+                                                                   _R(r), fill=f, outline=oo, width=w))
+    rim = (130, 160, 255) if night else (255, 236, 200)
+
+    def head_painter(layer):
+        return Painter(layer, depth=1.0, ao=0.38, rim_color=rim, auto_outline=True)
+
+    # --- arka saç (gövdenin arkasında) ---
+    if style in ("long", "bob", "ponytail"):
+        def back(layer):
+            hp = head_painter(layer)
+            if style == "long":
+                hp.part(rr((-168, 130, 168, 470), 80), hair)
+            elif style == "bob":
+                hp.part(rr((-176, 120, 176, 335), 90), hair)
+            else:
+                hp.part(RE(_X(172), _Y(225), _R(42), _R(120), math.radians(-18)), hair)
+        _scaled_layer(img, back)
+
+    # --- bacaklar, ayakkabılar ---
+    if outfit == "dress":
+        for x0 in (-48, 16):
+            p.part(rr((x0, 470, x0 + 32, 528), 14), skin, spec=0.12, sss=1.0)
+    else:
+        p.part(rr((-64, 408, -8, 528), 20), pants)
+        p.part(rr((8, 408, 64, 528), 20), pants)
+    for fx in (-38, 38):
+        p.part(E(_X(fx + (-6 if fx < 0 else 6)), _Y(532), _R(46), _R(22)), shoes)
+
+    # --- gövde ---
+    p.part(rr((-24, 222, 24, 262), 10), skin, spec=0.12, sss=1.0)  # boyun
+    belly = bool(o.get("belly"))
+    if outfit == "dress":
+        p.part(Poly([(_X(-80), _Y(250)), (_X(80), _Y(250)), (_X(140), _Y(495)), (_X(-140), _Y(495))]), shirt)
+        p.part(rr((-86, 246, 86, 340), 38), shirt)
+    else:
+        jacket = _shade(shirt, 1.0)
+        p.part(rr((-98, 246, 98, 420), 46), jacket)
+        if belly:
+            p.part(E(_X(0), _Y(372), _R(116), _R(72)), jacket)
+        if outfit == "suit":  # ceket: içte beyaz gömlek + kravat
+            p.part(Poly([(_X(-40), _Y(250)), (_X(40), _Y(250)), (_X(0), _Y(345))]), (248, 250, 252), ao=0.1)
+            tie = _rgb(o.get("tie", "#DC2626"))
+            p.part(Poly([(_X(-11), _Y(258)), (_X(11), _Y(258)), (_X(16), _Y(325)), (_X(0), _Y(348)),
+                         (_X(-16), _Y(325))]), tie, ao=0.1)
+            for by in (370, 400):
+                p.part(E(_X(0), _Y(by), _R(7), _R(7)), _shade(shirt, 0.6), outline=None)
+        elif outfit == "shirt":  # yakalı gömlek
+            for side in (-1, 1):
+                p.part(Poly([(_X(0), _Y(262)), (_X(side * 40), _Y(246)), (_X(side * 30), _Y(292))]),
+                       _shade(shirt, 1.25), ao=0.1)
+            for by in (300, 335, 370):
+                p.part(E(_X(0), _Y(by), _R(6), _R(6)), _shade(shirt, 1.5), outline=None)
+        elif outfit == "hoodie":
+            p.part(rr((-60, 345, 60, 395), 18), _shade(shirt, 0.85), ao=0.2)
+            for side in (-1, 1):
+                p.part(rr((side * 20 - 5, 255, side * 20 + 5, 320), 5), (250, 250, 250))
+        if outfit != "dress" and not belly:
+            p.part(rr((-98, 402, 98, 424), 14), _shade(pants, 0.7), ao=0.2)  # kemer
+        if outfit == "dress" or belly:
+            pass
+
+    # --- kafa (çocuk kafa koordinatlarında, sonra küçültülür) ---
+    def head(layer):
+        hp = head_painter(layer)
+        for side in (-1, 1):
+            hp.part(E(_X(side * 140), _Y(228), _R(26), _R(36)), skin, spec=0.12, sss=1.0)
+        hp.part(E(_X(0), _Y(208), _R(142), _R(158)), skin, spec=0.12, sss=1.0)
+        if o.get("beard"):
+            hp.part(Multi(E(_X(0), _Y(325), _R(112), _R(58)), RE(_X(-112), _Y(282), _R(30), _R(48), 0.25),
+                          RE(_X(112), _Y(282), _R(30), _R(48), -0.25)), hair, ao=0.1)
+            hp.part(E(_X(0), _Y(304), _R(52), _R(24)), skin, outline=None, spec=0.12, sss=1.0)
+        if style == "bald":
+            for side in (-1, 1):
+                hp.part(RE(_X(side * 128), _Y(205), _R(28), _R(60), side * 0.15), hair)
+        else:
+            cap = "short" if style in ("bun", "long", "bob", "ponytail") else style
+            hp.part(_hair_cap(cap), hair, width=4 * SS)
+            if style == "bun":
+                hp.part(E(_X(0), _Y(40), _R(62), _R(55)), hair)
+    _scaled_layer(img, head)
+
+    # --- aksesuarlar ---
+    if "scarf" in acc:
+        p.part(rr((-90, 236, 90, 270), 18), acc["scarf"])
+        p.part(rr((28, 252, 70, 340), 14), acc["scarf"])
+    if "backpack" in acc:
+        for side in (-1, 1):
+            p.part(rr((side * 62 - 12, 252, side * 62 + 12, 400), 10), _shade(acc["backpack"], 0.8))
+    if "hat" in acc:
+        def hat(layer):
+            hp = head_painter(layer)
+            hp.part(Multi(E(_X(0), _Y(110), _R(152), _R(80))), acc["hat"])
+            hp.part(RE(_X(92), _Y(142), _R(92), _R(20), -0.12), _shade(acc["hat"], 0.85))
+        _scaled_layer(img, hat)
+
+    # --- kollar ---
+    sleeve = skin if outfit == "dress" else shirt
+    bw = 112 if belly else 96
+    for side, ang in ((-1, arms[0]), (1, arms[1])):
+        shape, hand = _arm_shape(side, ang, rx=24, ry=72, shoulder=(bw - 8, 272), length=128)
+        p.part(shape, sleeve)
+        p.part(E(_X(hand[0]), _Y(hand[1]), _R(22), _R(22)), skin, spec=0.12, sss=1.0)
+
+
 def _face(img: Image.Image, kind: str, color: str, accessory: str, mood: str, mouth: int, blink: bool,
           look: int, extra: tuple = ()) -> None:
     d = ImageDraw.Draw(img)
@@ -928,6 +1061,9 @@ def _face(img: Image.Image, kind: str, color: str, accessory: str, mood: str, mo
         brow = OL
     if kind == "child":
         brow = _shade({**CHILD_DEFAULTS, **dict(extra)}["hair"], 0.8)
+    if kind == "adult":
+        hcol = {**ADULT_DEFAULTS, **dict(extra)}["hair"]
+        brow = _shade(hcol, 0.75) if _lum(_rgb(hcol)) > 60 else _rgb(hcol)
     lw = 5 * SS
 
     for side in (-1, 1):
@@ -975,8 +1111,9 @@ def _face(img: Image.Image, kind: str, color: str, accessory: str, mood: str, mo
         xi, xo = ex - side * _R(erx * 0.75), ex + side * _R(erx * 0.85)
         if kind == "frog":
             continue
+        bw = 14 if kind == "adult" else 9
         d.line([(xi, by + _R(di)), ((xi + xo) / 2, by + _R(min(di, do) - 5)), (xo, by + _R(do))],
-               fill=brow, width=9 * SS, joint="curve")
+               fill=brow, width=bw * SS, joint="curve")
         d.ellipse([xi - 4 * SS, by + _R(di) - 4 * SS, xi + 4 * SS, by + _R(di) + 4 * SS], fill=brow)
         d.ellipse([xo - 4 * SS, by + _R(do) - 4 * SS, xo + 4 * SS, by + _R(do) + 4 * SS], fill=brow)
 
@@ -987,7 +1124,7 @@ def _face(img: Image.Image, kind: str, color: str, accessory: str, mood: str, mo
         d.line([(_X(-12), _Y(ey)), (_X(12), _Y(ey))], fill=OL, width=8 * SS)
 
     # yanaklar
-    if mood in ("happy", "excited", "neutral", "surprised") and kind != "penguin":
+    if mood in ("happy", "excited", "neutral", "surprised") and kind not in ("penguin", "adult"):
         cy = _Y(ey + {"frog": 120, "child": 62}.get(kind, 70))
         for side in (-1, 1):
             cx = _X(side * {"frog": 130, "child": 98}.get(kind, 112))
@@ -1006,7 +1143,18 @@ def _face(img: Image.Image, kind: str, color: str, accessory: str, mood: str, mo
             d.polygon([(_X(-20), by + _R(6)), (_X(20), by + _R(6)), (_X(0), by + _R(24 + o))], fill="#D97706",
                       outline=OL, width=4 * SS)
         return
-    if kind == "child":
+    if kind == "adult":
+        ny = _Y(ey + 42)
+        d.ellipse([_X(-26), ny - _R(16), _X(26), ny + _R(16)], fill=_shade(base, 0.9))
+        d.arc([_X(-26), ny - _R(16), _X(26), ny + _R(16)], 10, 170, fill=_shade(base, 0.55), width=5 * SS)
+        if mood == "angry":  # kızgın yetişkin: alında damar
+            vx, vy = _X(95), _Y(ey - 95)
+            for a in (0, 90, 180, 270):
+                r = math.radians(a + 45)
+                d.arc([vx - _R(22) + _R(14) * math.cos(r), vy - _R(22) + _R(14) * math.sin(r),
+                       vx + _R(22) + _R(14) * math.cos(r), vy + _R(22) + _R(14) * math.sin(r)],
+                      a + 180, a + 270, fill=(220, 38, 38), width=6 * SS)
+    elif kind == "child":
         ny = _Y(ey + 45)
         d.arc([_X(-16), ny - _R(14), _X(16), ny + _R(10)], 20, 160, fill=_shade(base, 0.6), width=5 * SS)
         if dict(extra).get("freckles"):
@@ -1046,7 +1194,18 @@ def character(kind: str, color: str, accessory: str, arms: tuple[int, int], mout
               look: int, mood: str, flip: bool, night: bool = False, extra: tuple = ()) -> Image.Image:
     """`extra`: insan çocuk için (("hair", "#..."), ("hair_style", "curly"), ("shirt", ...), ...)."""
     img = _body(kind, color, accessory, arms, night, extra).copy()
-    _face(img, kind, color, accessory, mood, mouth, blink, -look if flip else look, extra)
+    if kind == "adult":
+        o = {**ADULT_DEFAULTS, **dict(extra)}
+
+        def face(layer):
+            _face(layer, kind, color, accessory, mood, mouth, blink, -look if flip else look, extra)
+            if o.get("mustache"):
+                hp = Painter(layer, depth=1.0, ao=0.2, rim_color=(255, 236, 200), auto_outline=True)
+                hp.part(Multi(RE(_X(-34), _Y(282), _R(42), _R(17), 0.18), RE(_X(34), _Y(282), _R(42), _R(17), -0.18)),
+                        _rgb(o["hair"]))
+        _scaled_layer(img, face)
+    else:
+        _face(img, kind, color, accessory, mood, mouth, blink, -look if flip else look, extra)
     img = img.resize((CW, CH), Image.LANCZOS)
     return img.transpose(Image.FLIP_LEFT_RIGHT) if flip else img
 

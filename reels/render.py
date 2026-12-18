@@ -147,7 +147,7 @@ def _scene_clip(proj: Project, scene: Scene, idx: int, work: Path, extra: float 
                          "mood": entry.get("mood") or c.get("mood"),
                          "action": entry.get("action"), "pose": entry.get("pose"),
                          "extra": tuple(sorted((k, v) for k, v in {**c, **entry}.items()
-                                               if k in cartoon.CHILD_DEFAULTS))})
+                                               if k in cartoon.HUMAN_KEYS))})
         return cartoon.render_scene(out, duration=scene.duration, audio=scene.audio,
                                     setting=scene.setting or "meadow", cast=cast,
                                     speaker=scene.speaker, props=scene.props, seed=idx * 7 + 1,
