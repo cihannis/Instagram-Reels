@@ -52,7 +52,7 @@ def overlay(channel: dict, out: str) -> str:
     """Video boyunca görünen köşe logosu ve kullanıcı adı (şeffaf PNG)."""
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     series = channel.get("series", "Can Merak Ediyor")
-    badge = _pill(series, 34, (239, 68, 68))
+    badge = _pill(series, 34, (239, 68, 68), icon=channel.get("badge_icon", "?"))
     img.paste(badge, (36, 150), badge)
     user = (channel.get("username") or "").lstrip("@")
     if user:
@@ -68,9 +68,9 @@ def endcard(channel: dict, out: str) -> str:
     """Son saniyelerde beliren "Takip et" kartı (şeffaf PNG, gökyüzü bölgesinde)."""
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     user = (channel.get("username") or "").lstrip("@")
-    big = _pill("TAKİP ET!", 70, (239, 68, 68), icon="+")
+    big = _pill(channel.get("cta", "TAKİP ET!"), 70, (239, 68, 68), icon=channel.get("cta_icon", "+"))
     img.paste(big, (W // 2 - big.width // 2, 380), big)
-    sub = f"@{user}" if user else channel.get("tagline", "Her gün yeni bir merak!")
+    sub = channel.get("cta_sub") or (f"@{user}" if user else channel.get("tagline", "Her gün yeni bir merak!"))
     small = _pill(sub, 40, (59, 130, 246), icon=None)
     img.paste(small, (W // 2 - small.width // 2, 380 + big.height + 14), small)
     img.save(out)
@@ -83,7 +83,7 @@ def cover(proj, channel: dict, out: str) -> str:
     setting = first.setting or "meadow"
     frame = cartoon.background(setting if setting in cartoon.SETTINGS else "meadow", 1).copy()
     # konu nesnesi (varsa ilki)
-    obj = next((o for sc in proj.scenes for o in (sc.objects or [])), None)
+    obj = channel.get("cover_object") or next((o for sc in proj.scenes for o in (sc.objects or [])), None)
     if obj:
         from .objects import sprite
         kind = obj if isinstance(obj, str) else obj["type"]
@@ -116,7 +116,7 @@ def cover(proj, channel: dict, out: str) -> str:
         d.text((W // 2, y), ln, font=font, anchor="mm", fill=(255, 255, 255), stroke_width=12,
                stroke_fill=OL)
         y += int(size * 1.12)
-    badge = _pill(channel.get("series", "Can Merak Ediyor"), 40, (239, 68, 68))
+    badge = _pill(channel.get("series", "Can Merak Ediyor"), 40, (239, 68, 68), icon=channel.get("badge_icon", "?"))
     frame.paste(badge, (W // 2 - badge.width // 2, 250), badge)
     frame.save(out)
     return out

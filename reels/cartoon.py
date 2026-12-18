@@ -28,7 +28,7 @@ OL = (34, 28, 48)  # çizgi rengi
 
 KINDS = ("adult", "child", "fox", "cat", "dog", "bear", "rabbit", "owl", "penguin", "frog", "blob")
 HAIR_STYLES = ("short", "curly", "spiky", "bob", "ponytail", "pigtails", "long", "bald", "bun")
-OUTFITS = ("tshirt", "dress", "hoodie", "shirt", "suit")
+OUTFITS = ("tshirt", "dress", "hoodie", "shirt", "suit", "chef")
 CHILD_DEFAULTS = {"hair": "#3B2314", "hair_style": "short", "shirt": "#EF4444", "pants": "#1D4ED8",
                   "shoes": "#1F2937", "outfit": "tshirt", "freckles": False}
 ADULT_DEFAULTS = {"hair": "#2B1B12", "hair_style": "short", "shirt": "#2563EB", "pants": "#374151",
@@ -43,7 +43,7 @@ MOODS = ("happy", "neutral", "excited", "surprised", "sad", "angry", "sleepy")
 ACTIONS = ("idle", "jump", "walk_in", "walk_out", "dance", "shiver")
 POSES = ("idle", "wave", "cheer", "point")
 SETTINGS = ("meadow", "forest", "night", "beach", "city", "space", "room", "underwater", "sunset", "kitchen",
-            "classroom", "lab")
+            "classroom", "lab", "pizzeria")
 
 
 # =============== renk ve şekil yardımcıları ===============
@@ -446,6 +446,38 @@ def background(setting: str, seed: int = 0) -> Image.Image:
             for x in range(((y - g) // 180) % 2 * 180, w, 360):
                 d.rectangle([x, y, x + 180, y + 180], fill="#9CA3AF")
 
+    elif setting == "pizzeria":
+        _vgrad(img, "#B45309", "#7C2D12", 0, g)
+        bw, bh = 150, 62  # tuğla duvar
+        for row, y in enumerate(range(0, g, bh)):
+            for x in range(-(row % 2) * bw // 2, w, bw):
+                shade = rnd.uniform(0.85, 1.12)
+                d.rectangle([x + 5, y + 5, x + bw - 5, y + bh - 5], fill=_shade("#C2410C", shade))
+        # odun fırını
+        ox, oy = w * 0.5, g - 330
+        p.part(lambda dd, f, o, ww: dd.chord([ox - 520, oy - 560, ox + 520, oy + 480], 180, 360, fill=f, outline=o,
+                                             width=ww), "#D6D3D1", outline="#57534E", width=12, depth=0.6, ao=0.3)
+        p.part(lambda dd, f, o, ww: dd.rectangle([ox - 560, oy - 40, ox + 560, oy + 300], fill=f, outline=o,
+                                                 width=ww), "#A8A29E", outline="#57534E", width=12, depth=0.3)
+        p.part(lambda dd, f, o, ww: dd.chord([ox - 230, oy - 330, ox + 230, oy + 130], 180, 360, fill=f, outline=o,
+                                             width=ww), "#1C1917", outline="#44403C", width=14, depth=0.2)
+        _paste_glow(img, 260, "#FB923C", 0.95, ox, oy - 60)
+        d = ImageDraw.Draw(img)
+        for k, (dx, hh, col) in enumerate(((-90, 120, "#F97316"), (0, 170, "#FACC15"), (90, 110, "#EF4444"),
+                                           (-40, 90, "#FDE047"), (45, 130, "#FB923C"))):
+            d.polygon([(ox + dx - 55, oy - 30), (ox + dx, oy - 30 - hh), (ox + dx + 55, oy - 30)], fill=col)
+        for k in range(5):  # odunlar
+            d.rounded_rectangle([ox - 150 + k * 60, oy - 40, ox - 100 + k * 60, oy - 15], 10, fill="#78350F")
+        # tezgah
+        p.part(lambda dd, f, o, ww: dd.rectangle([0, g - 210, w, g - 40], fill=f, outline=o, width=ww),
+               "#92400E", outline="#451A03", width=10, depth=0.25, ao=0.3)
+        d.rectangle([0, g - 225, w, g - 205], fill="#78350F")
+        # zemin: kırmızı-beyaz damalı
+        d.rectangle([0, g - 40, w, h], fill="#F5F5F4")
+        for y in range(g - 40, h, 170):
+            for x in range(((y - g) // 170) % 2 * 170, w, 340):
+                d.rectangle([x, y, x + 170, y + 170], fill="#DC2626")
+
     elif setting == "classroom":
         _vgrad(img, "#FEF3C7", "#FDE68A", 0, g)
         p.part(lambda dd, f, o, ww: dd.rounded_rectangle([w * 0.08, h * 0.08, w * 0.92, h * 0.4], 30, fill=f,
@@ -640,9 +672,9 @@ def _R(r):
     return r * SS
 
 
-ACCESSORIES = ("scarf", "bowtie", "glasses", "hat", "bow", "crown", "cape", "mask", "headband", "backpack",
+ACCESSORIES = ("chef_hat", "scarf", "bowtie", "glasses", "hat", "bow", "crown", "cape", "mask", "headband", "backpack",
                "badge")
-ACC_COLORS = {"scarf": "#3B82F6", "bowtie": "#EF4444", "hat": "#1F2937", "bow": "#EC4899", "crown": "#FACC15",
+ACC_COLORS = {"chef_hat": "#FFFFFF", "scarf": "#3B82F6", "bowtie": "#EF4444", "hat": "#1F2937", "bow": "#EC4899", "crown": "#FACC15",
               "cape": "#DC2626", "mask": "#1E293B", "headband": "#DC2626", "backpack": "#16A34A",
               "badge": "#FACC15"}
 
@@ -1001,6 +1033,12 @@ def _adult_body(img: Image.Image, p: Painter, skin, acc: dict, arms: tuple[int, 
             p.part(rr((-60, 345, 60, 395), 18), _shade(shirt, 0.85), ao=0.2)
             for side in (-1, 1):
                 p.part(rr((side * 20 - 5, 255, side * 20 + 5, 320), 5), (250, 250, 250))
+        elif outfit == "chef":  # beyaz şef ceketi + önlük
+            for side in (-1, 1):
+                for by in (285, 320, 355):
+                    p.part(E(_X(side * 32), _Y(by), _R(7), _R(7)), (148, 163, 184), outline=None)
+            apron = _rgb(o.get("tie", "#DC2626"))
+            p.part(rr((-74, 370, 74, 500), 16), apron, ao=0.15)
         if outfit != "dress" and not belly:
             p.part(rr((-98, 402, 98, 424), 14), _shade(pants, 0.7), ao=0.2)  # kemer
         if outfit == "dress" or belly:
@@ -1033,6 +1071,14 @@ def _adult_body(img: Image.Image, p: Painter, skin, acc: dict, arms: tuple[int, 
     if "backpack" in acc:
         for side in (-1, 1):
             p.part(rr((side * 62 - 12, 252, side * 62 + 12, 400), 10), _shade(acc["backpack"], 0.8))
+    if "chef_hat" in acc:
+        def chef(layer):
+            hp = head_painter(layer)
+            hp.part(Multi(E(_X(-80), _Y(-20), _R(85), _R(80)), E(_X(80), _Y(-20), _R(85), _R(80)),
+                          E(_X(0), _Y(-55), _R(100), _R(90)),
+                          lambda d, f, o, w: d.rounded_rectangle([_X(-130), _Y(0), _X(130), _Y(95)], _R(20), fill=f,
+                                                                 outline=o, width=w)), acc["chef_hat"])
+        _scaled_layer(img, chef)
     if "hat" in acc:
         def hat(layer):
             hp = head_painter(layer)

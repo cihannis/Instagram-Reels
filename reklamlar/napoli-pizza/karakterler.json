@@ -1,0 +1,14 @@
+{
+  "Şef": {
+    "kind": "adult", "color": "#E2B48C", "accessory": "chef_hat", "hair": "#1C1917", "hair_style": "short",
+    "outfit": "chef", "shirt": "#FFFFFF", "tie": "#DC2626", "pants": "#374151", "mustache": true,
+    "voice": "Puck",
+    "style": "Güler yüzlü, enerjik, samimi bir mahalle pizzacısı gibi; sıcak, neşeli ve iştah açıcı bir reklam tonuyla konuş"
+  },
+  "Ayşe": {
+    "kind": "adult", "color": "#F0C4A0", "hair": "#7C2D12", "hair_style": "long", "outfit": "tshirt",
+    "shirt": "#0EA5E9", "pants": "#1E3A8A",
+    "voice": "Kore",
+    "style": "Acıkmış, sonra çok mutlu olan genç bir kadın gibi; doğal, samimi ve canlı konuş"
+  }
+}

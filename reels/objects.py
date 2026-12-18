@@ -230,11 +230,103 @@ def _draw_lightbulb(p, d):
            fill=(217, 119, 6), width=_c(8), joint="curve")
 
 
+# ---------------- işletme / yemek nesneleri ----------------
+
+def _pizza_top(p, d, cx, cy, r, rnd_seed=4):
+    import random as _r
+    rnd = _r.Random(rnd_seed)
+    p.part(E(_c(cx), _c(cy), _c(r), _c(r)), (217, 145, 66), spec=0.3)              # hamur kenarı
+    p.part(E(_c(cx), _c(cy), _c(r * 0.86), _c(r * 0.86)), (220, 60, 40), outline=None, depth=0.4)  # sos
+    p.part(Multi(*[E(_c(cx + r * 0.42 * math.cos(a)), _c(cy + r * 0.42 * math.sin(a)), _c(r * 0.42), _c(r * 0.38))
+                   for a in [k * math.pi / 3 for k in range(6)]], E(_c(cx), _c(cy), _c(r * 0.5), _c(r * 0.5))),
+           (254, 215, 120), outline=None, depth=0.5, spec=0.5)                           # peynir
+    for k in range(7):  # sucuk
+        a, rr = rnd.uniform(0, 6.28), rnd.uniform(0.15, 0.62) * r
+        x, y = cx + rr * math.cos(a), cy + rr * math.sin(a)
+        p.part(E(_c(x), _c(y), _c(r * 0.12), _c(r * 0.12)), (185, 28, 28), width=_c(3), spec=0.6)
+    for k in range(6):  # zeytin
+        a, rr = rnd.uniform(0, 6.28), rnd.uniform(0.2, 0.7) * r
+        x, y = cx + rr * math.cos(a), cy + rr * math.sin(a)
+        d.ellipse([_c(x - r * 0.05), _c(y - r * 0.05), _c(x + r * 0.05), _c(y + r * 0.05)], fill=(30, 30, 35))
+        d.ellipse([_c(x - r * 0.02), _c(y - r * 0.02), _c(x + r * 0.02), _c(y + r * 0.02)], fill=(254, 215, 120))
+    for k in range(5):  # fesleğen
+        a, rr = rnd.uniform(0, 6.28), rnd.uniform(0.2, 0.7) * r
+        x, y = cx + rr * math.cos(a), cy + rr * math.sin(a)
+        p.part(RE(_c(x), _c(y), _c(r * 0.09), _c(r * 0.05), a), (34, 150, 70), width=_c(2))
+    for k in range(6):  # dilim çizgileri
+        a = k * math.pi / 3 + 0.3
+        d.line([(_c(cx), _c(cy)), (_c(cx + r * 0.86 * math.cos(a)), _c(cy + r * 0.86 * math.sin(a)))],
+               fill=(150, 70, 30), width=_c(3))
+
+
+def _draw_pizza(p, d):
+    _pizza_top(p, d, 250, 250, 225)
+
+
+def _draw_pizza_slice(p, d):
+    tip, l, r_ = (250, 470), (95, 95), (405, 95)
+    p.part(Poly([(_c(x), _c(y)) for x, y in (tip, l, r_)]), (254, 205, 100), spec=0.5)
+    p.part(lambda dd, f, o, w: dd.rounded_rectangle([_c(80), _c(55), _c(420), _c(120)], _c(30), fill=f, outline=o,
+                                                    width=w), (217, 145, 66), spec=0.3)  # kenar
+    for x, y in ((210, 190), (290, 230), (240, 310), (300, 150)):
+        p.part(E(_c(x), _c(y), _c(30), _c(30)), (185, 28, 28), width=_c(3), spec=0.6)
+    for x in (160, 330):  # akan peynir
+        p.part(lambda dd, f, o, w, x=x: dd.rounded_rectangle([_c(x - 14), _c(110), _c(x + 14), _c(210)], _c(14),
+                                                             fill=f, outline=o, width=w), (254, 215, 120), spec=0.5)
+
+
+def _draw_pizza_box(p, d):
+    p.part(Poly([(_c(40), _c(250)), (_c(250), _c(170)), (_c(460), _c(250)), (_c(250), _c(330))]), (214, 170, 110))
+    p.part(Poly([(_c(40), _c(250)), (_c(250), _c(330)), (_c(250), _c(420)), (_c(40), _c(340))]), (190, 140, 85))
+    p.part(Poly([(_c(460), _c(250)), (_c(250), _c(330)), (_c(250), _c(420)), (_c(460), _c(340))]), (170, 120, 70))
+    d.ellipse([_c(170), _c(215), _c(330), _c(285)], outline=(185, 28, 28), width=_c(8))
+    for k, x in enumerate((190, 250, 310)):  # buhar
+        d.arc([_c(x - 25), _c(60 + k * 8), _c(x + 25), _c(120 + k * 8)], 90, 270, fill=(255, 255, 255), width=_c(9))
+        d.arc([_c(x - 25), _c(110 + k * 8), _c(x + 25), _c(170 + k * 8)], 270, 90, fill=(255, 255, 255), width=_c(9))
+
+
+def _draw_phone(p, d):
+    p.part(lambda dd, f, o, w: dd.rounded_rectangle([_c(160), _c(60), _c(340), _c(440)], _c(36), fill=f, outline=o,
+                                                    width=w), (30, 41, 59), spec=0.8)
+    p.part(lambda dd, f, o, w: dd.rounded_rectangle([_c(178), _c(100), _c(322), _c(400)], _c(14), fill=f, outline=o,
+                                                    width=w), (34, 197, 94), outline=None, depth=0.3)
+    # ahize simgesi
+    d.arc([_c(205), _c(195), _c(295), _c(305)], 100, 260, fill="white", width=_c(18))
+    d.rounded_rectangle([_c(210), _c(186), _c(236), _c(218)], _c(6), fill="white")
+    d.rounded_rectangle([_c(210), _c(282), _c(236), _c(314)], _c(6), fill="white")
+    for k in (1, 2):  # çalma dalgaları
+        d.arc([_c(250 - 60 * k - 120), _c(250 - 60 * k - 120), _c(250 + 60 * k + 120), _c(250 + 60 * k + 120)],
+              -40, 40, fill=(250, 204, 21), width=_c(10))
+        d.arc([_c(250 - 60 * k - 120), _c(250 - 60 * k - 120), _c(250 + 60 * k + 120), _c(250 + 60 * k + 120)],
+              140, 220, fill=(250, 204, 21), width=_c(10))
+
+
+def _draw_location_pin(p, d):
+    p.part(Multi(E(_c(250), _c(190), _c(140), _c(140)),
+                 Poly([(_c(130), _c(250)), (_c(370), _c(250)), (_c(250), _c(470))])), (239, 68, 68), spec=0.9)
+    p.part(E(_c(250), _c(190), _c(60), _c(60)), (255, 255, 255), depth=0.6)
+
+
+def _draw_scooter(p, d):
+    for x in (130, 380):
+        p.part(E(_c(x), _c(380), _c(62), _c(62)), (30, 41, 59), spec=0.4)
+        p.part(E(_c(x), _c(380), _c(26), _c(26)), (148, 163, 184), outline=None)
+    p.part(Poly([(_c(120), _c(330)), (_c(330), _c(330)), (_c(420), _c(250)), (_c(440), _c(330)),
+                 (_c(420), _c(370)), (_c(110), _c(370))]), (239, 68, 68), spec=0.8)
+    p.part(lambda dd, f, o, w: dd.rounded_rectangle([_c(60), _c(170), _c(230), _c(320)], _c(20), fill=f, outline=o,
+                                                    width=w), (250, 204, 21))   # sıcak kutu
+    d.text((_c(145), _c(245)), "PİZZA", font=ImageFont.truetype(FONT_BOLD, _c(40)), anchor="mm", fill=OL)
+    d.line([(_c(400), _c(260)), (_c(370), _c(150))], fill=OL, width=_c(14))
+    d.line([(_c(340), _c(150)), (_c(410), _c(150))], fill=OL, width=_c(14))
+
+
 OBJECTS = {
     "octopus": _draw_octopus, "bee": _draw_bee, "honey": _draw_honey, "volcano": _draw_volcano,
     "moon_phases": _draw_moon_phases, "rainbow": _draw_rainbow, "earth": _draw_earth, "heart": _draw_heart,
     "snowflake": _draw_snowflake, "storm_cloud": _draw_storm_cloud, "fish": _draw_fish, "magnet": _draw_magnet,
     "sun": _draw_sun, "question": _draw_question, "lightbulb": _draw_lightbulb,
+    "pizza": _draw_pizza, "pizza_slice": _draw_pizza_slice, "pizza_box": _draw_pizza_box, "phone": _draw_phone,
+    "location_pin": _draw_location_pin, "scooter": _draw_scooter,
 }
 
 

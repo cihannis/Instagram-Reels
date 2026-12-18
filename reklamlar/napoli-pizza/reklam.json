@@ -1,0 +1,207 @@
+{
+  "tts_mode": "single",
+  "max_duration": 45,
+  "caption_position": "bottom",
+  "hook": "Kentkoop'ta acıkanlar, bu video size!",
+  "scenes": [
+    {
+      "text": "Akşam oldu, karnım zil çalıyor... Bu akşam ne yesek?",
+      "speaker": "Ayşe",
+      "setting": "sunset",
+      "cast": [
+        {
+          "name": "Ayşe",
+          "mood": "sad"
+        }
+      ],
+      "objects": [
+        {
+          "type": "question",
+          "pos": "right",
+          "size": 0.45,
+          "anim": "float",
+          "at": 0.8
+        }
+      ]
+    },
+    {
+      "text": "Ne mi yiyeceksin? Napoli Pizza ve Piknik'in sıcacık pizzası tabii ki!",
+      "speaker": "Şef",
+      "setting": "pizzeria",
+      "cast": [
+        {
+          "name": "Şef",
+          "mood": "excited",
+          "action": "walk_in",
+          "pose": "wave"
+        }
+      ],
+      "card": {
+        "text": "NAPOLİ PİZZA\n& PİKNİK",
+        "sub": "Kentkoop",
+        "color": "#DC2626",
+        "y": 0.3,
+        "at": 1.2
+      }
+    },
+    {
+      "text": "Fırından yeni çıkmış, mis gibi kokan pizzalar seni bekliyor!",
+      "speaker": "Şef",
+      "setting": "pizzeria",
+      "cast": [
+        {
+          "name": "Şef",
+          "mood": "happy",
+          "pose": "cheer"
+        }
+      ],
+      "objects": [
+        {
+          "type": "pizza",
+          "pos": "top",
+          "size": 0.7,
+          "anim": "spin"
+        },
+        {
+          "type": "pizza_slice",
+          "pos": "low_right",
+          "size": 0.4,
+          "anim": "float",
+          "at": 0.8
+        }
+      ]
+    },
+    {
+      "text": "Peki eve de getiriyor musunuz?",
+      "speaker": "Ayşe",
+      "setting": "room",
+      "cast": [
+        {
+          "name": "Ayşe",
+          "mood": "surprised",
+          "action": "jump"
+        }
+      ]
+    },
+    {
+      "text": "Tabii ki! Paket servisimiz var, bir telefon kadar yakınız!",
+      "speaker": "Şef",
+      "setting": "pizzeria",
+      "cast": [
+        {
+          "name": "Şef",
+          "mood": "excited",
+          "pose": "point"
+        }
+      ],
+      "objects": [
+        {
+          "type": "scooter",
+          "pos": "low_left",
+          "size": 0.45,
+          "anim": "shake",
+          "at": 0.6
+        }
+      ],
+      "card": {
+        "text": "0312 251 04 66",
+        "sub": "Paket servis",
+        "color": "#16A34A",
+        "y": 0.3,
+        "at": 1.6
+      }
+    },
+    {
+      "text": "Mmm! Bu ne lezzet böyle!",
+      "speaker": "Ayşe",
+      "setting": "room",
+      "props": [
+        "confetti"
+      ],
+      "cast": [
+        {
+          "name": "Ayşe",
+          "mood": "excited",
+          "pose": "cheer"
+        }
+      ],
+      "objects": [
+        {
+          "type": "pizza_box",
+          "pos": "low_right",
+          "size": 0.45,
+          "anim": "float"
+        }
+      ]
+    },
+    {
+      "text": "Adresimiz Kentkoop, Dostluk Çarşısı. Hemen ara, sıcak sıcak gelsin!",
+      "speaker": "Şef",
+      "setting": "city",
+      "cast": [
+        {
+          "name": "Şef",
+          "mood": "happy",
+          "pose": "wave"
+        }
+      ],
+      "objects": [
+        {
+          "type": "location_pin",
+          "pos": "right",
+          "size": 0.4,
+          "anim": "pulse",
+          "at": 0.3
+        }
+      ],
+      "card": {
+        "text": "Dostluk Çarşısı No:36/10\nKentkoop / Yenimahalle",
+        "sub": "Adres",
+        "color": "#2563EB",
+        "y": 0.3,
+        "at": 0.4
+      }
+    },
+    {
+      "text": "Napoli Pizza ve Piknik. Afiyet olsun!",
+      "speaker": "Şef",
+      "setting": "pizzeria",
+      "cast": [
+        {
+          "name": "Şef",
+          "mood": "happy",
+          "pose": "cheer"
+        },
+        {
+          "name": "Ayşe",
+          "mood": "happy",
+          "pose": "wave"
+        }
+      ],
+      "objects": [
+        {
+          "type": "phone",
+          "pos": "low_left",
+          "size": 0.35,
+          "anim": "shake",
+          "at": 0.5
+        }
+      ]
+    }
+  ],
+  "instagram": {
+    "caption": "🍕 Kentkoop'ta acıktıysan adres belli: Napoli Pizza & Piknik! Fırından sıcacık pizzalar, paket servisle kapında. 📞 0312 251 04 66 📍 Dostluk Çarşısı No:36/10, Kentkoop / Yenimahalle",
+    "hashtags": [
+      "pizza",
+      "kentkoop",
+      "yenimahalle",
+      "batıkent",
+      "ankara",
+      "ankarayemek",
+      "paketservis",
+      "pizzazamanı",
+      "ankarapizza",
+      "lezzet"
+    ]
+  }
+}
