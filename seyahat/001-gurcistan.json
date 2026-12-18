@@ -8,7 +8,7 @@
   "scenes": [
     {
       "text": "Gürcistan'a pasaportsuz, sadece kimlikle gidebileceğini biliyor muydun?",
-      "stock": "pixabay:110922",
+      "stock": "pixabay:110922|tbilisi",
       "graphics": [
         {
           "type": "title",
@@ -27,7 +27,7 @@
     },
     {
       "text": "Türk vatandaşları yeni tip çipli kimlikle, vizesiz olarak bir yıla kadar kalabiliyor.",
-      "stock": "pixabay:358291",
+      "stock": "pixabay:358291|georgia caucasus",
       "graphics": [
         {
           "type": "stamp",
@@ -49,7 +49,7 @@
     },
     {
       "text": "Ama dikkat! Ocak 2026'dan beri seyahat sağlık sigortası zorunlu.",
-      "stock": "pixabay:29806",
+      "stock": "pixabay:29806|airport",
       "graphics": [
         {
           "type": "stamp",
@@ -72,7 +72,7 @@
     },
     {
       "text": "İstanbul'dan Tiflis'e uçuş yaklaşık 2 saat 10 dakika.",
-      "stock": "pixabay:6522",
+      "stock": "pixabay:6522|airplane window",
       "graphics": [
         {
           "type": "map",
@@ -96,7 +96,7 @@
     },
     {
       "text": "Gidiş dönüş bilet, tarihe göre yaklaşık 5.000 ile 9.000 lira.",
-      "stock": "pixabay:4193",
+      "stock": "pixabay:4193|airplane window",
       "graphics": [
         {
           "type": "tag",
@@ -110,7 +110,7 @@
     },
     {
       "text": "Pansiyon ya da üç yıldızlı otelde gecesi yaklaşık 2.000 ile 4.000 lira.",
-      "stock": "pixabay:135169",
+      "stock": "pixabay:135169|hotel room",
       "graphics": [
         {
           "type": "tag",
@@ -125,7 +125,7 @@
     },
     {
       "text": "Yemek ve gezme dahil günlük harcama, kişi başı 1.500 ile 4.000 lira.",
-      "stock": "pixabay:3152",
+      "stock": "pixabay:3152|georgia wine",
       "graphics": [
         {
           "type": "tag",
@@ -139,7 +139,7 @@
     },
     {
       "text": "Yani üç gecelik bir Tiflis tatili, kişi başı yaklaşık 15.000 ile 33.000 lira!",
-      "stock": "pixabay:29395",
+      "stock": "pixabay:29395|tbilisi river",
       "graphics": [
         {
           "type": "list",
@@ -180,7 +180,7 @@
     },
     {
       "text": "Sıradaki ülkeyi yorumlara yaz, bu videoyu kaydet!",
-      "stock": "pixabay:41294",
+      "stock": "pixabay:41294|kazbegi",
       "graphics": [
         {
           "type": "title",

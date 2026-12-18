@@ -42,22 +42,33 @@ def search(query: str) -> list[dict]:
     return hits
 
 
-def by_id(vid: int) -> dict | None:
+def by_id(vid: int, hint: str = "") -> dict | None:
+    """Önce önbellekteki arama sonuçlarında (aday sayfası aramaları) arar; yoksa API'ye sorar.
+    Dönen videonun numarası istenenle aynı değilse kullanılmaz."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    for qf in CACHE.glob("q_*.json"):
+        try:
+            for h in json.loads(qf.read_text()):
+                if int(h.get("id", -1)) == vid:
+                    return h
+        except Exception:  # noqa: BLE001
+            continue
+    if hint:
+        for h in search(hint):
+            if int(h.get("id", -1)) == vid:
+                return h
     key = os.environ.get("PIXABAY_API_KEY")
     if not key:
         return None
-    CACHE.mkdir(parents=True, exist_ok=True)
-    qf = CACHE / f"id_{vid}.json"
-    if qf.exists():
-        return json.loads(qf.read_text())
     try:
         hits = json.loads(_get(f"https://pixabay.com/api/videos/?key={key}&id={vid}")).get("hits", [])
     except Exception as e:  # noqa: BLE001
         print(f"  Pixabay id {vid} alınamadı: {e}")
         return None
-    if hits:
-        qf.write_text(json.dumps(hits[0]))
-    return hits[0] if hits else None
+    hit = next((h for h in hits if int(h.get("id", -1)) == vid), None)
+    if not hit:
+        print(f"  Pixabay id {vid} bulunamadı (aday aramasında görünen bir video seçin).")
+    return hit
 
 
 def _download(h: dict) -> str | None:
@@ -78,7 +89,8 @@ def _download(h: dict) -> str | None:
 def fetch(query: str, min_duration: float = 3.0, seed: int = 0) -> str | None:
     """"pixabay:123" belirli videoyu; düz metin ise aramada kullanılmamış ilk uygun videoyu indirir."""
     if query.startswith("pixabay:"):
-        h = by_id(int(query.split(":", 1)[1]))
+        ref, _, hint = query.split(":", 1)[1].partition("|")  # "pixabay:123|arama" -> 123, "arama"
+        h = by_id(int(ref), hint)
         if h:
             _used.add(str(h["id"]))
             return _download(h)
