@@ -156,7 +156,7 @@ def _add_social(proj: Project, channel: dict) -> None:
             if w.lower().strip(",.!?;:").startswith(("beğen", "begen")):
                 at = max(0.1, float(sc.words[k][0]) - 0.15)
                 break
-    sc.graphics = list(sc.graphics) + [{"type": "social", "at": round(at, 2), "y": channel.get("social_y", 0.115),
+    sc.graphics = list(sc.graphics) + [{"type": "social", "at": round(at, 2), "y": channel.get("social_y", 0.135),
                                         "follow": channel.get("cta", "TAKİP ET")}]
 
 

@@ -25,7 +25,8 @@
           "label": "Gürcistan",
           "value": "₾",
           "postmark": "TBILISI",
-          "date": "GEORGIA"
+          "date": "GEORGIA",
+          "native": "SAKARTVELO"
         }
       ]
     },
@@ -40,7 +41,9 @@
           "color": "#1D6B3A",
           "y": 0.14,
           "at": 0.5,
-          "top": "TBS · GEORGIA"
+          "top": "TBS · GEORGIA",
+          "old": "GİRİŞ · ENTRY",
+          "oldDate": "TBS"
         },
         {
           "type": "tag",
@@ -49,7 +52,8 @@
           "value": "Yeni tip *çipli kimlik*",
           "y": 0.46,
           "at": 1.6,
-          "code": "KİMLİK"
+          "code": "KİMLİK",
+          "header": "GİRİŞ BELGESİ"
         }
       ]
     },
@@ -64,7 +68,9 @@
           "y": 0.14,
           "at": 0.2,
           "rotate": 6,
-          "top": "GİRİŞ ŞARTI"
+          "top": "GİRİŞ ŞARTI",
+          "old": "GİRİŞ · ENTRY",
+          "oldDate": "TBS"
         },
         {
           "type": "tag",
@@ -74,7 +80,8 @@
           "side": "right",
           "y": 0.46,
           "at": 1.4,
-          "code": "SAĞLIK"
+          "code": "SAĞLIK",
+          "header": "GİRİŞ ŞARTI"
         }
       ]
     },
@@ -113,7 +120,25 @@
           "value": "*5.000 – 9.000 TL*",
           "y": 0.3,
           "at": 0.3,
-          "code": "IST⇄TBS"
+          "code": "UÇUŞ",
+          "route": "IST-TBS",
+          "fromName": "İSTANBUL",
+          "toName": "TİFLİS",
+          "header": "BİNİŞ KARTI · BOARDING PASS",
+          "fields": [
+            [
+              "SINIF",
+              "EKONOMİ"
+            ],
+            [
+              "SÜRE",
+              "~2s 10dk"
+            ],
+            [
+              "TARİH",
+              "ARALIK 2026"
+            ]
+          ]
         }
       ]
     },
@@ -129,7 +154,18 @@
           "side": "right",
           "y": 0.3,
           "at": 0.3,
-          "code": "OTEL"
+          "code": "OTEL",
+          "header": "KONAKLAMA KUPONU",
+          "fields": [
+            [
+              "TİP",
+              "PANSİYON / 3★"
+            ],
+            [
+              "KONUM",
+              "TİFLİS"
+            ]
+          ]
         }
       ]
     },
@@ -144,7 +180,14 @@
           "value": "*1.500 – 4.000 TL*",
           "y": 0.3,
           "at": 0.3,
-          "code": "GÜNLÜK"
+          "code": "GÜNLÜK",
+          "header": "GÜNLÜK HARCAMA",
+          "fields": [
+            [
+              "DAHİL",
+              "YEMEK + GEZİ"
+            ]
+          ]
         }
       ]
     },

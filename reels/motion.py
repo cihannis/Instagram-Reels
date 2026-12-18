@@ -42,7 +42,43 @@ def _cropdetect(path: str, start: float) -> str:
         return ""
 
 
+SCALE = float(os.environ.get("MOGRAPH_SCALE", "2"))  # grafik süper örnekleme katsayısı (1 = kapalı)
 WHIP = 0.26  # kamera savurması süresi (sn), kesmenin her iki yanında
+
+
+BAR_X, BAR_Y, BAR_L = 70, 46, W - 140
+
+
+def _bar_assets() -> tuple[str, str, str]:
+    """Üstteki uçuş çizgisi için hazır görseller (bir kez üretilir): kesik çizgi, dolu şerit (2L), uçak."""
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+    d = Path(tempfile.gettempdir()) / "reels_bar_v1"
+    d.mkdir(exist_ok=True)
+    dash, strip, plane = d / "dash.png", d / "strip.png", d / "plane.png"
+    if not dash.exists():
+        im = Image.new("RGBA", (BAR_L, 8), (0, 0, 0, 0))
+        dr = ImageDraw.Draw(im)
+        for x in range(0, BAR_L, 20):
+            dr.rectangle([x, 2, x + 11, 5], fill=(255, 255, 255, 140))
+        im.save(dash)
+        im = Image.new("RGBA", (BAR_L * 2, 8), (0, 0, 0, 0))
+        ImageDraw.Draw(im).rounded_rectangle([0, 2, BAR_L, 5], 2, fill=(255, 255, 255, 255))
+        im.save(strip)
+        k = 3
+        im = Image.new("RGBA", (70 * k, 70 * k), (0, 0, 0, 0))
+        f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 46 * k)
+        sh = Image.new("RGBA", im.size, (0, 0, 0, 0))
+        ImageDraw.Draw(sh).text((35 * k, 38 * k), "✈", font=f, anchor="mm", fill=(0, 0, 0, 150))
+        im = Image.alpha_composite(im, sh.filter(ImageFilter.GaussianBlur(3 * k)))
+        ImageDraw.Draw(im).text((35 * k, 35 * k), "✈", font=f, anchor="mm", fill=(255, 255, 255, 255))
+        im.resize((70, 70), Image.LANCZOS).save(plane)
+    return str(dash), str(strip), str(plane)
+
+
+def _ov_scale() -> str:
+    if SCALE > 1:
+        return f"[1:v]scale={W}:{H}:flags=lanczos,format=rgba[ov];"
+    return "[1:v]format=rgba[ov];"
 
 
 def _whip(dur: float, wipe_in: bool, wipe_out: bool) -> str:
@@ -72,7 +108,7 @@ def render_scene(out: str, *, duration: float, stock_query: str | list | None, g
             break
 
     spec = {"duration": dur, "fps": FPS, "elements": graphics or [], "accent": accent, "shade": shade,
-            "wipe": wipe_out, "wipe_in": wipe_in, "wipe_dir": 1}
+            "wipe": wipe_out, "wipe_in": wipe_in, "wipe_dir": 1, "scale": SCALE}
     if progress:  # (sahnenin videodaki başlangıcı, video toplam süresi) — üstteki uçuş çizgisi için
         spec["progress"] = {"start": progress[0], "total": progress[1]}
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
@@ -94,8 +130,20 @@ def render_scene(out: str, *, duration: float, stock_query: str | list | None, g
         c0, c1 = fallback
         cmd += ["-f", "lavfi", "-i", f"gradients=s={W}x{H}:c0={c0}:c1={c1}:x0=0:y0=0:x1={W}:y1={H}:speed=0.02:r={FPS}"]
         bg = f"[0:v]setsar=1[bg]"
-    cmd += ["-f", "image2pipe", "-framerate", str(FPS), "-c:v", "png", "-i", "-",
-            "-filter_complex", f"{bg};[bg][1:v]overlay=0:0:format=auto:shortest=1,format=yuv420p{_whip(dur, wipe_in, wipe_out)}[v]",
+    cmd += ["-f", "image2pipe", "-framerate", str(FPS), "-c:v", "png", "-i", "-"]
+    bar = ""
+    if progress and progress[1] > 0:
+        dash, strip, plane = _bar_assets()
+        for f in (dash, strip, plane):
+            cmd += ["-loop", "1", "-framerate", str(FPS), "-i", f]
+        st, tot = progress
+        pexp = f"min(1,({st:.3f}+t)/{tot:.3f})"
+        bar = (f";[2:v]format=rgba[bd];[3:v]format=rgba,crop=w={BAR_L}:h=8:x='{BAR_L}*(1-{pexp})':y=0[bs];[4:v]format=rgba[bp];"
+               f"[vw][bd]overlay={BAR_X}:{BAR_Y - 4}:shortest=1[v1];[v1][bs]overlay={BAR_X}:{BAR_Y - 4}:shortest=1[v2];"
+               f"[v2][bp]overlay=x='{BAR_X}+{BAR_L}*{pexp}-35':y={BAR_Y - 35}:shortest=1")
+    tail = ("[vw]" + bar) if bar else ""
+    cmd += [
+            "-filter_complex", f"{bg};{_ov_scale()}[bg][ov]overlay=0:0:format=auto:shortest=1,format=yuv420p{_whip(dur, wipe_in, wipe_out)}{tail}[v]",
             "-map", "[v]", "-t", f"{dur:.3f}", "-r", str(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "19",
             "-pix_fmt", "yuv420p", "-an", out]
     env = dict(os.environ)

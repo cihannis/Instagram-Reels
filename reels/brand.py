@@ -60,27 +60,70 @@ def _hex(c: str, default=(200, 16, 46)):
         return default
 
 
-def _luggage_tag(text: str, accent) -> Image.Image:
-    """Valiz etiketi biçiminde kanal rozeti: kâğıt etiket, delik, ip, serif yazı."""
+def _luggage_tag(text: str, accent, sub: str = "IST ✈ DÜNYA") -> Image.Image:
+    """Valiz etiketi biçiminde kanal rozeti: kâğıt etiket, metal halka, burgulu ip, serif yazı, hafif eğim."""
+    from PIL import ImageFilter
+    import math, random
     k = 3
     font = ImageFont.truetype(str(ASSETS / "DMSerifDisplay-Regular.ttf"), 46 * k)
-    tw = ImageDraw.Draw(Image.new("L", (1, 1))).textlength(text, font=font)
-    h, cut, hole = 78 * k, 26 * k, 11 * k
-    w = int(tw + 150 * k)
-    img = Image.new("RGBA", (w + 60 * k, h + 40 * k), (0, 0, 0, 0))
-    ox, oy = 40 * k, 14 * k
+    fsub = ImageFont.truetype(str(ASSETS / "SpaceMono-Bold.ttf"), 15 * k)
+    fpl = ImageFont.truetype(FONT_BOLD, 15 * k)
+    meas = ImageDraw.Draw(Image.new("L", (1, 1)))
+    tw = meas.textlength(text, font=font)
+    h, cut, hole = 96 * k, 30 * k, 12 * k
+    w = int(tw + 160 * k)
+    img = Image.new("RGBA", (w + 90 * k, h + 60 * k), (0, 0, 0, 0))
+    ox, oy = 70 * k, 18 * k
     poly = [(ox + cut, oy), (ox + w, oy), (ox + w, oy + h), (ox + cut, oy + h), (ox, oy + h - cut), (ox, oy + cut)]
+    # gölge (temas + ortam)
     sh = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    ImageDraw.Draw(sh).polygon([(x + 4 * k, y + 8 * k) for x, y in poly], fill=(0, 0, 0, 110))
-    from PIL import ImageFilter
-    img = Image.alpha_composite(img, sh.filter(ImageFilter.GaussianBlur(7 * k)))
+    sd = ImageDraw.Draw(sh)
+    sd.polygon([(x + 5 * k, y + 12 * k) for x, y in poly], fill=(0, 0, 0, 120))
+    img = Image.alpha_composite(img, sh.filter(ImageFilter.GaussianBlur(10 * k)))
+    sh2 = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    ImageDraw.Draw(sh2).polygon([(x + 1 * k, y + 2 * k) for x, y in poly], fill=(0, 0, 0, 90))
+    img = Image.alpha_composite(img, sh2.filter(ImageFilter.GaussianBlur(2 * k)))
+    # kâğıt: dikey ışık geçişi + gren
+    paper = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    pd = ImageDraw.Draw(paper)
+    for y in range(oy, oy + h):
+        f = (y - oy) / h
+        c = tuple(int(a - 18 * f) for a in (250, 244, 230))
+        pd.line([(ox, y), (ox + w, y)], fill=c + (255,))
+    rnd = random.Random(7)
+    for _ in range(int(w * h / (60 * k))):
+        x, y = rnd.randrange(ox, ox + w), rnd.randrange(oy, oy + h)
+        v = rnd.randint(-14, 10)
+        pd.point((x, y), fill=(max(0, 236 + v), max(0, 226 + v), max(0, 204 + v), 255))
+    m = Image.new("L", img.size, 0)
+    ImageDraw.Draw(m).polygon(poly, fill=255)
+    img.paste(paper, (0, 0), m)
     d = ImageDraw.Draw(img)
-    d.polygon(poly, fill=PAPER + (255,))
-    d.rectangle([ox + w - 26 * k, oy, ox + w, oy + h], fill=accent + (255,))  # renkli şerit
-    cx, cy = ox + 34 * k, oy + h // 2
-    d.ellipse([cx - hole, cy - hole, cx + hole, cy + hole], fill=(0, 0, 0, 0), outline=(190, 176, 150, 255), width=4 * k)
-    d.line([(cx, cy), (cx - 30 * k, cy - 20 * k), (0, cy - 34 * k)], fill=(232, 222, 196, 255), width=5 * k, joint="curve")
-    d.text((ox + 62 * k, cy + 2 * k), text, font=font, anchor="lm", fill=INK + (255,))
+    d.line(poly + [poly[0]], fill=(210, 196, 168, 255), width=2 * k)
+    # renkli şerit ve üzerinde küçük uçak
+    d.rectangle([ox + w - 34 * k, oy, ox + w, oy + h], fill=accent + (255,))
+    d.text((ox + w - 17 * k, oy + h // 2), "✈", font=ImageFont.truetype(FONT_BOLD, 22 * k), anchor="mm", fill=(255, 255, 255, 235))
+    # burgulu ip (iki tel), halkadan sola dışarı
+    cx, cy = ox + 38 * k, oy + h // 2
+    pts = [(cx - (cx + 10 * k) * t, cy - 44 * k * math.sin(t * 2.2)) for t in [i / 40 for i in range(41)]]
+    for off, col in ((-2.5, (214, 198, 160)), (2.5, (240, 228, 196))):
+        d.line([(x, y + off * k) for x, y in pts], fill=col + (255,), width=4 * k, joint="curve")
+    for i in range(0, 40, 2):  # bükülme izleri
+        x, y = pts[i]
+        d.line([(x - 2 * k, y - 4 * k), (x + 2 * k, y + 4 * k)], fill=(180, 160, 120, 255), width=k)
+    # metal halka (perçin)
+    for r, col in ((hole + 9 * k, (120, 120, 125)), (hole + 7 * k, (215, 215, 220)), (hole + 4 * k, (160, 160, 168))):
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=col + (255,))
+    d.ellipse([cx - hole, cy - hole, cx + hole, cy + hole], fill=(0, 0, 0, 0))
+    d.arc([cx - hole - 7 * k, cy - hole - 7 * k, cx + hole + 7 * k, cy + hole + 7 * k], 200, 290, fill=(255, 255, 255, 220), width=2 * k)
+    # yazılar
+    tx = ox + 72 * k
+    d.text((tx, oy + 20 * k), sub.replace("✈", " "), font=fsub, anchor="lt", fill=(150, 120, 80, 255))
+    pw = meas.textlength(sub.split("✈")[0], font=fsub)
+    if "✈" in sub:
+        d.text((tx + pw + 1 * k, oy + 20 * k), "✈", font=fpl, anchor="lt", fill=accent + (255,))
+    d.text((tx, oy + 60 * k), text, font=font, anchor="lm", fill=INK + (255,))
+    img = img.rotate(3, resample=Image.BICUBIC, expand=True)
     return img.resize((img.width // k, img.height // k), Image.LANCZOS)
 
 
@@ -123,8 +166,8 @@ def overlay(channel: dict, out: str) -> str:
     """Video boyunca görünen köşe logosu ve kullanıcı adı (şeffaf PNG)."""
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     if channel.get("style") == "travel":
-        tag = _luggage_tag(channel.get("series", ""), _hex(channel.get("accent", "")))
-        img.paste(tag, (6, 96), tag)
+        tag = _luggage_tag(channel.get("series", ""), _hex(channel.get("accent", "")), channel.get("tag_sub", "IST ✈ DÜNYA"))
+        img.paste(tag, (-30, 74), tag)
         user = (channel.get("username") or "").lstrip("@")
         if user:
             f = ImageFont.truetype(str(ASSETS / "SpaceMono-Bold.ttf"), 28)

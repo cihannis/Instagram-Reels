@@ -22,6 +22,49 @@
   const PLANE = 'M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z';
   const planeSvg = (cls, size) => `<svg class="${cls}" viewBox="0 0 24 24" width="${size}" height="${size}"><path d="${PLANE}"/></svg>`;
 
+  // tekrarlanabilir barkod (dikey çubuklar); vertical=false -> yatay şerit
+  const barcode = (seed, w, h, wide) => {
+    const R = rnd(seed); let bars = '', x = 0;
+    while (x < w) { const bw = 1 + Math.floor(R() * 4); if (R() > 0.4) bars += `<rect x="${x}" y="0" width="${bw}" height="${h}"/>`; x += bw + 1 + Math.floor(R() * 2); }
+    return `<svg class="barcode" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${bars}</svg>`;
+  };
+  // pasaport sayfası gilyoş deseni: iç içe dalgalı çizgiler
+  const guilloche = (w, h, seed) => {
+    let p = '';
+    for (let k = 0; k < 26; k++) {
+      let d = '';
+      for (let x = 0; x <= w; x += 8) {
+        const y = h * 0.5 + Math.sin(x / 47 + k * 0.42) * (60 + k * 6) * Math.cos(x / 131 - k * 0.2);
+        d += (x ? 'L' : 'M') + x + ',' + y.toFixed(1);
+      }
+      p += `<path d="${d}"/>`;
+    }
+    return `<svg class="guilloche" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${p}</svg>`;
+  };
+  // yırtık kâğıt kenarı: düzensiz kenarlı maske
+  const tornMask = (node, side, seed) => {
+    const R = rnd(seed), w = 820, eh = 26;
+    let d = side === 'top' ? `M0,${eh}` : 'M0,0';
+    for (let x = 0; x <= w; x += 9 + Math.floor(R() * 9)) {
+      const y = side === 'top' ? 4 + R() * (eh - 8) : eh - 4 - R() * (eh - 8);
+      d += ` L${x},${y.toFixed(1)}`;
+    }
+    d += side === 'top' ? ` L${w},${eh} Z` : ` L${w},0 Z`;
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${eh}' viewBox='0 0 ${w} ${eh}' preserveAspectRatio='none'><path d='${d}' fill='black'/></svg>`;
+    const url = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+    const solid = 'linear-gradient(#000,#000)';
+    if (side === 'top') {
+      node.style.webkitMaskImage = `${url}, ${solid}`;
+      node.style.webkitMaskSize = `100% ${eh}px, 100% calc(100% - ${eh - 1}px)`;
+      node.style.webkitMaskPosition = `0 0, 0 ${eh - 1}px`;
+    } else {
+      node.style.webkitMaskImage = `${solid}, ${url}`;
+      node.style.webkitMaskSize = `100% calc(100% - ${eh - 1}px), 100% ${eh}px`;
+      node.style.webkitMaskPosition = `0 0, 0 100%`;
+    }
+    node.style.webkitMaskRepeat = 'no-repeat';
+  };
+
   const root = document.getElementById('stage');
   const SPEC = window.SPEC;
   const DUR = SPEC.duration;
@@ -45,7 +88,7 @@
   const outP = (t, g) => ease.inCubic(prog(t, endAt(g), 0.3));
 
   // ---------- üstte uçuş çizgisi: videonun ne kadarının geçtiğini uçak gösterir ----------
-  if (SPEC.progress && SPEC.progress.total > 0) {
+  if (SPEC.progress && SPEC.progress.total > 0 && SPEC.progress.browser) {
     const bar = el('div', 'flightbar', `<div class="fb-line"></div><div class="fb-done"></div>${planeSvg('fb-plane', 46)}`);
     root.appendChild(bar);
     const done = bar.querySelector('.fb-done'), plane = bar.querySelector('.fb-plane');
@@ -108,131 +151,169 @@
       };
     },
 
-    // Pasaport sayfasına basılan mürekkep damgası
+    // Pasaport sayfası (gilyoş desenli, cilt gölgeli) + üstüne basılan mürekkep damgası ve arkada eski bir giriş damgası
     stamp(g) {
-      const wrap = el('div', 'passport');
-      wrap.style.top = (g.y ?? 0.3) * H + 'px';
+      const wrap = el('div', 'shad passport-w');
+      wrap.style.top = (g.y ?? 0.14) * H + 'px';
       const col = g.color || '#1D6B3A';
-      const top = g.top || (SPEC.code ? SPEC.code : '');
-      wrap.innerHTML = `<div class="pp-head">PASAPORT · VİZELER / VISAS</div>
-        <div class="pp-lines"></div>
-        <div class="pp-stamp" style="--c:${col}">
-          <div class="ps-inner">
-            ${top ? `<div class="ps-top">${esc(top)}</div>` : ''}
-            <div class="ps-main">${esc(g.text)}</div>
-            ${g.sub ? `<div class="ps-sub">${esc(g.sub)}</div>` : ''}
+      const top = g.top || '';
+      wrap.innerHTML = `<div class="passport paperfx">
+          ${guilloche(820, 560, 7)}
+          <div class="pp-bind"></div>
+          <div class="pp-head"><span>PASAPORT · PASSPORT</span><span>VİZELER / VISAS</span></div>
+          <div class="pp-num">${g.page || 14}</div>
+          <svg class="pp-old" viewBox="0 0 200 200"><circle cx="100" cy="100" r="88"/><circle cx="100" cy="100" r="66"/>
+            <path id="arcT" d="M30 100 A70 70 0 0 1 170 100" fill="none" stroke="none"/>
+            <text><textPath href="#arcT" startOffset="50%" text-anchor="middle">${esc(g.old || 'GİRİŞ · ENTRY')}</textPath></text>
+            <text x="100" y="108" text-anchor="middle" class="big">${esc(g.oldDate || '2026')}</text>
+            <path d="M58 132 h84" /></svg>
+          <div class="pp-stamp" style="--c:${col}">
+            <div class="ps-inner">
+              ${top ? `<div class="ps-top">${esc(top)}</div>` : ''}
+              <div class="ps-main">${esc(g.text)}</div>
+              ${g.sub ? `<div class="ps-sub">${esc(g.sub)}</div>` : ''}
+            </div>
           </div>
+          <div class="sheen"></div>
         </div>`;
       root.appendChild(wrap);
       const st = wrap.querySelector('.pp-stamp');
       const at = g.at || 0, rot = g.rotate ?? -9;
       return t => {
         const o = outP(t, g);
-        const pg = ease.outCubic(prog(t, at - 0.45, 0.5));
-        wrap.style.opacity = clamp(pg * 1.5) * (1 - o);
-        wrap.style.transform = `translateX(-50%) translateY(${(1 - pg) * 120 + o * 80}px) rotate(${lerp(4, 2, pg)}deg)`;
-        const p = prog(t, at, 0.16);
+        const pg = ease.spring(prog(t, at - 0.55, 0.8));
+        const v = Math.abs(pg - ease.spring(prog(t - 1 / FPS, at - 0.55, 0.8))) * 300;
+        wrap.style.opacity = clamp(prog(t, at - 0.55, 0.12)) * (1 - o);
+        wrap.style.transform = `translateX(-50%) perspective(1800px) translateY(${(1 - clamp(pg, 0, 1.2)) * 260 + o * 80}px) rotateX(${(1 - clamp(pg, 0, 1.1)) * 28}deg) rotate(${lerp(5, 2, clamp(pg, 0, 1))}deg)`;
+        wrap.firstElementChild.style.filter = v > 1.5 ? `blur(${Math.min(6, v * 0.25)}px)` : 'none';
+        const p = prog(t, at, 0.15);
         const press = ease.inCubic(p);
-        const after = prog(t, at + 0.16, 0.35);
+        const after = prog(t, at + 0.15, 0.4);
         st.style.opacity = p > 0 ? 1 : 0;
-        const sc = p < 1 ? lerp(1.8, 1, press) : 1 + 0.04 * Math.sin(after * Math.PI) * (1 - after);
+        const sc = p < 1 ? lerp(1.9, 1, press) : 1 + 0.03 * Math.sin(after * Math.PI) * (1 - after);
         st.style.transform = `translate(-50%,-50%) rotate(${rot}deg) scale(${sc})`;
-        st.style.filter = `url(#ink) blur(${(1 - press) * 3}px)`;
-        wrap.style.translate = p >= 1 && after < 1 ? `0 ${Math.sin(after * 30) * 6 * (1 - after)}px` : '0 0';
+        st.style.filter = p < 1 ? `url(#ink) blur(${(1 - press) * 4}px)` : 'url(#ink)';
+        const shake = p >= 1 && after < 1 ? Math.sin(after * 34) * 7 * (1 - after) : 0;
+        wrap.style.translate = `0 ${shake}px`;
       };
     },
 
-    // Biniş kartı / bilet: koçan + delikli çizgi + barkod
+    // Biniş kartı: renkli koçan, rota (IST ✈ TBS), alanlar, iki sıra delik, barkod koçanı
     tag(g) {
       const side = g.side || 'left';
-      const wrap = el('div', 'ticketwrap ' + side);
+      const wrap = el('div', 'shad ticket-w ' + side);
       wrap.style.top = (g.y ?? 0.5) * H + 'px';
-      const R = rnd(String(g.label || g.value).length * 97 + 13);
-      let bars = '';
-      for (let x = 0; x < 120; ) { const w = 2 + Math.floor(R() * 5); if (R() > 0.35) bars += `<rect x="${x}" y="0" width="${w}" height="70"/>`; x += w + 2; }
-      wrap.innerHTML = `<div class="ticket">
-          <div class="tk-stub"><div class="tk-icon">${esc(g.icon || '✈️')}</div><div class="tk-code">${esc(g.code || 'IST')}</div></div>
-          <div class="tk-body">
+      const route = g.route ? String(g.route).split(/[-→>⇄]+/).map(x => x.trim()) : null;
+      const fields = (g.fields || []).map(([k, v]) => `<div class="tk-f"><i>${esc(k)}</i><b>${esc(v)}</b></div>`).join('');
+      wrap.innerHTML = `<div class="ticket paperfx">
+          <div class="tk-stub"><div class="tk-icon">${esc(g.icon || '✈️')}</div><div class="tk-code">${esc(g.code || '')}</div></div>
+          <div class="tk-main">
+            <div class="tk-head"><span>${esc(g.header || 'BURADAN ORAYA')}</span><span class="tk-dots">● ● ●</span></div>
+            ${route ? `<div class="tk-route"><div><b>${esc(route[0])}</b><i>${esc(g.fromName || '')}</i></div>
+              <div class="tk-arc"><svg viewBox="0 0 220 60" preserveAspectRatio="none"><path class="arc" d="M8 50 Q110 -8 212 50"/></svg>${planeSvg('tk-plane', 44)}</div>
+              <div><b>${esc(route[1] || '')}</b><i>${esc(g.toName || '')}</i></div></div>` : ''}
             <div class="tk-label">${esc(g.label || '')}</div>
             <div class="tk-value">${rich(g.value || '')}</div>
-            <svg class="tk-bar" viewBox="0 0 120 70" preserveAspectRatio="none">${bars}</svg>
+            ${fields ? `<div class="tk-fields">${fields}</div>` : ''}
           </div>
+          <div class="tk-bar">${barcode(String(g.label || g.value).length * 97 + 13, 150, 64)}<div class="tk-serial">${esc(g.serial || 'BO-2026')}</div></div>
+          <div class="sheen"></div>
         </div>`;
       root.appendChild(wrap);
+      const arc = wrap.querySelector('.arc'), tplane = wrap.querySelector('.tk-plane');
+      const alen = arc ? arc.getTotalLength() : 0;
       const at = g.at || 0, sign = side === 'left' ? -1 : 1;
-      const rot0 = sign * 9, rot1 = sign * -2;
+      const f = tt => ease.spring(prog(tt, at, 0.95));
       return t => {
-        const p = ease.spring(prog(t, at, 0.9));
+        const p = f(t), pv = f(t - 1 / FPS);
         const o = outP(t, g);
-        wrap.style.opacity = clamp(prog(t, at, 0.12)) * (1 - o);
-        wrap.style.transform = `translateX(${(1 - clamp(p, 0, 1.2)) * 900 * sign + o * 900 * -sign}px) rotate(${lerp(rot0, rot1, clamp(p, 0, 1.1))}deg)`;
+        const v = Math.abs(p - pv) * 900;
+        wrap.style.opacity = clamp(prog(t, at, 0.1)) * (1 - o);
+        wrap.style.transform = `perspective(1800px) translateX(${(1 - clamp(p, 0, 1.2)) * 980 * sign + o * 980 * -sign}px) rotateY(${(1 - clamp(p, 0, 1.1)) * 35 * -sign}deg) rotate(${lerp(sign * 10, sign * -1.8, clamp(p, 0, 1.1))}deg)`;
+        wrap.firstElementChild.style.filter = v > 2 ? `blur(${Math.min(8, v * 0.12)}px)` : 'none';
+        if (arc) {
+          const q = 0.86 * ease.inOutCubic(prog(t, at + 0.45, 1.1));  // uçak varış kodunun önünde durur
+          const pt = arc.getPointAtLength(alen * q), pt2 = arc.getPointAtLength(Math.min(alen, alen * q + 0.5));
+          const host = tplane.parentElement, sx = host.offsetWidth / 220, sy = host.offsetHeight / 60;
+          tplane.style.left = pt.x * sx + 'px';
+          tplane.style.top = pt.y * sy + 'px';
+          tplane.style.opacity = q > 0 ? 1 : 0.0;
+          const ang = Math.atan2((pt2.y - pt.y) * sy, (pt2.x - pt.x) * sx) * 180 / Math.PI;
+          tplane.style.transform = `translate(-50%,-50%) rotate(${ang + 90}deg)`;
+          arc.style.strokeDasharray = `${alen * q} ${alen}`;
+        }
       };
     },
 
-    // Fiş: başlık + kalemler satır satır "basılır"
+    // Termal fiş (yırtık üst kenar): başlık + kalemler satır satır basılır. Toplam (counter) aynı fişin altına eklenir.
     list(g) {
-      const s = el('div', 'receipt top');
-      s.style.top = (g.y ?? 0.2) * H + 'px';
-      s.innerHTML = `<div class="rc-head">${esc(g.title || 'SEYAHAT BÜTÇESİ')}</div><div class="rc-sub">${esc(g.subtitle || 'kişi başı · tahmini')}</div>`;
+      const stack = el('div', 'shad rcstack');
+      stack.style.top = (g.y ?? 0.2) * H + 'px';
+      const s = el('div', 'receipt top paperfx');
+      s.innerHTML = `<div class="rc-logo">${planeSvg('rc-plane', 54)}<span>${esc(g.brand || 'BURADAN ORAYA')}</span></div>
+        <div class="rc-head">${esc(g.title || 'SEYAHAT BÜTÇESİ')}</div><div class="rc-sub">${esc(g.subtitle || 'kişi başı · tahmini')}</div>`;
       const rows = (g.items || []).map(it => {
         const r = el('div', 'rc-row', `<span class="rc-ic">${esc(it.icon || '')}</span><span class="rc-t">${esc(it.text)}</span><span class="rc-dots"></span><span class="rc-v">${esc(it.value || '')}</span>`);
         s.appendChild(r); return r;
       });
-      root.appendChild(s);
-      builders._lastList = s;
+      s.insertAdjacentHTML('beforeend', '<div class="sheen"></div>');
+      stack.appendChild(s);
+      root.appendChild(stack);
+      tornMask(s, 'top', 11);
+      builders._stack = stack;
       const at = g.at || 0, gap = g.gap ?? 0.4;
       return t => {
         const o = outP(t, g);
-        const p = ease.outCubic(prog(t, at, 0.55));
-        s.style.opacity = clamp(p * 2) * (1 - o);
-        s.style.transform = `translateX(-50%) translateY(${(1 - p) * -260}px) rotate(-1.5deg)`;
+        const p = ease.spring(prog(t, at, 0.9));
+        stack.style.opacity = clamp(prog(t, at, 0.15)) * (1 - o);
+        stack.style.transform = `translateX(-50%) perspective(2000px) translateY(${(1 - clamp(p, 0, 1.2)) * -420}px) rotateX(${(1 - clamp(p, 0, 1.1)) * -20}deg) rotate(${lerp(-6, -1.5, clamp(p, 0, 1.1))}deg)`;
         rows.forEach((r, i) => {
-          const q = prog(t, at + 0.35 + i * gap, 0.3);
+          const q = prog(t, at + 0.4 + i * gap, 0.28);
           r.style.clipPath = `inset(0 ${100 - q * 100}% 0 0)`;
         });
       };
     },
 
-    // Fişin toplam kısmı (liste varsa onun altına eklenir) — rakam sayarak artar
     counter(g) {
-      const list = builders._lastList;
-      const s = el('div', 'receipt bottom' + (list ? ' attached' : ''));
+      const stack = builders._stack;
+      const s = el('div', 'receipt bottom paperfx' + (stack ? ' attached' : ''));
       s.innerHTML = `<div class="rc-sep"></div><div class="rc-total">${esc(g.label || 'TOPLAM')}</div><div class="rc-big"></div>` +
-        (g.note ? `<div class="rc-note">${esc(g.note)}</div>` : '') + `<svg class="rc-bar" viewBox="0 0 300 40" preserveAspectRatio="none"></svg>`;
-      const R = rnd(31); let bars = '';
-      for (let x = 0; x < 300; ) { const w = 2 + Math.floor(R() * 5); if (R() > 0.35) bars += `<rect x="${x}" y="0" width="${w}" height="40"/>`; x += w + 2; }
-      s.querySelector('.rc-bar').innerHTML = bars;
-      root.appendChild(s);
-      if (list) s.style.top = (list.offsetTop + list.offsetHeight - 2) + 'px';
-      else s.style.top = (g.y ?? 0.45) * H + 'px';
+        (g.note ? `<div class="rc-note">${esc(g.note)}</div>` : '') +
+        `<div class="rc-bc">${barcode(31, 620, 70, true)}</div><div class="rc-thanks">${esc(g.thanks || '✈ İYİ YOLCULUKLAR ✈')}</div><div class="sheen"></div>`;
+      let host = stack;
+      if (!host) { host = el('div', 'shad rcstack'); host.style.top = (g.y ?? 0.45) * H + 'px'; root.appendChild(host); }
+      host.appendChild(s);
+      tornMask(s, 'bottom', 29);
       const v = s.querySelector('.rc-big');
       const at = g.at || 0, dur = g.dur || 1.8, pre = g.prefix || '', suf = g.suffix || '';
       return t => {
-        // yazı tipleri yüklendikten sonra da doğru dursun diye her karede listeye yapıştır
-        if (list) s.style.top = (list.offsetTop + list.offsetHeight - 2) + 'px';
-        const o = outP(t, g);
-        const show = ease.outCubic(prog(t, at - 0.35, 0.45));
-        s.style.opacity = (list ? 1 : clamp(show * 2)) * (1 - o) * (show > 0 ? 1 : 0);
+        if (!stack) { host.style.transform = 'translateX(-50%) rotate(-1.5deg)'; host.style.opacity = 1 - outP(t, g); }
+        const show = ease.outCubic(prog(t, at - 0.4, 0.5));
         s.style.clipPath = `inset(0 0 ${100 - show * 100}% 0)`;
-        s.style.transform = `translateX(-50%) rotate(-1.5deg)`;
-        if (list) list.style.zIndex = 2;
+        s.style.visibility = show > 0 ? 'visible' : 'hidden';
         const p = ease.outCubic(prog(t, at, dur));
         const a = (g.from || 0) + ((g.to || 0) - (g.from || 0)) * p;
         let txt = pre + fmt(a);
         if (g.to2 != null) txt += '–' + fmt((g.from || 0) + (g.to2 - (g.from || 0)) * p);
         v.textContent = txt + suf;
-        const done = prog(t, at + dur, 0.4);
-        v.style.transform = `scale(${1 + 0.06 * Math.sin(done * Math.PI)})`;
+        const done = prog(t, at + dur, 0.45);
+        v.style.transform = `scale(${1 + 0.07 * Math.sin(done * Math.PI)})`;
       };
     },
 
-    // Posta pulu içinde bayrak (tırtıklı kenar), üstüne posta damgası dalgaları
+    // Posta pulu: tırtıklı kenar, gravür çerçeve, ülke adı, değer; üstüne mürekkepli posta damgası
     flag(g) {
-      const s = el('div', 'poststamp', `<div class="pst-in"><div class="pst-flag">${esc(g.emoji)}</div>
-          <div class="pst-name">${esc(g.label || '')}</div><div class="pst-val">${esc(g.value || '')}</div></div>
+      const s = el('div', 'shad pst-w');
+      s.innerHTML = `<div class="poststamp"><div class="pst-in paperfx">
+          <div class="pst-frame"></div>
+          <div class="pst-top">${esc(g.native || '')}</div>
+          <div class="pst-flag">${esc(g.emoji)}</div>
+          <div class="pst-name">${esc(g.label || '')}</div>
+          <div class="pst-val">${esc(g.value || '')}</div>
+          <div class="sheen"></div></div></div>
           <svg class="postmark" viewBox="0 0 260 120"><circle cx="60" cy="60" r="48"/><circle cx="60" cy="60" r="38"/>
-          <text x="60" y="56" text-anchor="middle">${esc(g.postmark || 'TBILISI')}</text><text x="60" y="78" text-anchor="middle" class="pm-d">${esc(g.date || '2026')}</text>
-          <path d="M120 30 q 17 -10 34 0 t 34 0 t 34 0 t 34 0 M120 50 q 17 -10 34 0 t 34 0 t 34 0 t 34 0 M120 70 q 17 -10 34 0 t 34 0 t 34 0 t 34 0 M120 90 q 17 -10 34 0 t 34 0 t 34 0 t 34 0"/></svg>`);
+          <text x="60" y="56" text-anchor="middle">${esc(g.postmark || '')}</text><text x="60" y="78" text-anchor="middle" class="pm-d">${esc(g.date || '')}</text>
+          <path d="M120 30 q 17 -10 34 0 t 34 0 t 34 0 t 34 0 M120 50 q 17 -10 34 0 t 34 0 t 34 0 t 34 0 M120 70 q 17 -10 34 0 t 34 0 t 34 0 t 34 0 M120 90 q 17 -10 34 0 t 34 0 t 34 0 t 34 0"/></svg>`;
       s.style.top = (g.y ?? 0.3) * H + 'px';
       root.appendChild(s);
       const pm = s.querySelector('.postmark');
@@ -241,10 +322,10 @@
         const p = ease.spring(prog(t, at, 1.0));
         const o = outP(t, g);
         s.style.opacity = clamp(prog(t, at, 0.12)) * (1 - o);
-        s.style.transform = `translate(-50%, -50%) translateY(${(1 - clamp(p, 0, 1.2)) * -500}px) rotate(${lerp(rot - 25, rot, clamp(p, 0, 1.1))}deg) scale(${1 + 0.02 * Math.sin(t * 2)})`;
-        const m = prog(t, at + 0.75, 0.14);
-        pm.style.opacity = m > 0 ? 0.85 : 0;
-        pm.style.transform = `scale(${lerp(1.5, 1, ease.inCubic(m))})`;
+        s.style.transform = `translate(-50%, -50%) perspective(1600px) translateY(${(1 - clamp(p, 0, 1.2)) * -520}px) rotateX(${(1 - clamp(p, 0, 1.1)) * 40}deg) rotate(${lerp(rot - 28, rot, clamp(p, 0, 1.1))}deg)`;
+        const m = prog(t, at + 0.8, 0.13);
+        pm.style.opacity = m > 0 ? 0.9 : 0;
+        pm.style.transform = `scale(${lerp(1.6, 1, ease.inCubic(m))})`;
       };
     },
 
