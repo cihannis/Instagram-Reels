@@ -108,6 +108,11 @@
       const size = g.size || 96;
       box.style.fontSize = size + 'px';
       const words = [], hands = [];
+      let kick = null;
+      if (g.kicker) {  // küçük etiket (örn. "BÖLÜM 1 / 2"): bagaj etiketi şeridi gibi
+        kick = el('div', 'tkick', `<span>✈</span> ${esc(g.kicker)}`);
+        box.appendChild(kick);
+      }
       String(g.text).split(/\n/).forEach(line => {
         const ln = el('div', 'line');
         line.split(/(\*[^*]+\*)/).filter(Boolean).forEach(part => {
@@ -135,6 +140,11 @@
         const o = outP(t, g);
         box.style.opacity = 1 - o;
         box.style.transform = `translateY(${-o * 40}px)`;
+        if (kick) {
+          const kp = ease.outBack(prog(t, (g.at || 0) + 0.05, 0.5));
+          kick.style.opacity = clamp(kp, 0, 1);
+          kick.style.transform = `translateY(${(1 - kp) * 30}px) rotate(-2deg) scale(${0.85 + 0.15 * kp})`;
+        }
         words.forEach((w, i) => {
           const p = ease.outQuint(prog(t, at + i * step, 0.6));
           w.style.transform = `translateY(${(1 - p) * 110}%)`;
@@ -210,7 +220,7 @@
           <div class="tk-main">
             <div class="tk-head"><span>${esc(g.header || 'BURADAN ORAYA')}</span><span class="tk-dots">● ● ●</span></div>
             ${route ? `<div class="tk-route"><div><b>${esc(route[0])}</b><i>${esc(g.fromName || '')}</i></div>
-              <div class="tk-arc"><svg viewBox="0 0 220 60" preserveAspectRatio="none"><path class="arc" d="M8 50 Q110 -8 212 50"/></svg>${planeSvg('tk-plane', 44)}</div>
+              <div class="tk-arc"><svg viewBox="0 0 220 60" preserveAspectRatio="none"><path class="arc" d="${g.vehicle ? 'M8 46 L212 46' : 'M8 50 Q110 -8 212 50'}"/></svg>${g.vehicle ? `<span class="tk-plane tk-veh">${esc(g.vehicle)}</span>` : planeSvg('tk-plane', 44)}</div>
               <div><b>${esc(route[1] || '')}</b><i>${esc(g.toName || '')}</i></div></div>` : ''}
             <div class="tk-label">${esc(g.label || '')}</div>
             <div class="tk-value">${rich(g.value || '')}</div>
@@ -239,7 +249,9 @@
           tplane.style.top = pt.y * sy + 'px';
           tplane.style.opacity = q > 0 ? 1 : 0.0;
           const ang = Math.atan2((pt2.y - pt.y) * sy, (pt2.x - pt.x) * sx) * 180 / Math.PI;
-          tplane.style.transform = `translate(-50%,-50%) rotate(${ang + 90}deg)`;
+          // kara taşıtı (emoji): düz çizgide, sağa bakacak şekilde aynalanır, hafif sarsıntı
+          tplane.style.transform = g.vehicle ? `translate(-50%,-62%) scaleX(-1) translateY(${Math.sin(t * 40) * 1.2}px)`
+            : `translate(-50%,-50%) rotate(${ang + 90}deg)`;
           arc.style.strokeDasharray = `${alen * q} ${alen}`;
         }
       };

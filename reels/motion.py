@@ -95,17 +95,69 @@ def _whip(dur: float, wipe_in: bool, wipe_out: bool) -> str:
             f"[wa][wbb]blend=all_expr='A*(1-{k})+B*{k}'")
 
 
+XF = 0.3  # sahne içi klip geçişi (çapraz geçiş, sn)
+
+
+def _bg_filter(clip: str, dur: float, idx: int, darken: float, src_in: str = "[0:v]") -> tuple[list, str]:
+    """Bir stok klibi dikey kaplayan, hafif kayan arka plan filtresi (girdi argümanları, filtre)."""
+    src_d = _probe_duration(clip)
+    start = max(0.0, min(src_d - dur, src_d * 0.15)) if src_d > dur else 0.0
+    d = 1 if idx % 2 == 0 else -1
+    crop0 = _cropdetect(clip, start)
+    args = ["-ss", f"{start:.2f}", "-stream_loop", "-1", "-i", clip]
+    flt = (f"{src_in}fps={FPS},{crop0}scale=w='if(gt(a,{W}/{H}),-2,{int(W * 1.12)})':h='if(gt(a,{W}/{H}),{int(H * 1.12)},-2)',"
+           f"crop={W}:{H}:x='(iw-{W})/2+{d}*(iw-{W})/2*0.8*(t/{dur:.3f}-0.5)':y='(ih-{H})/2',"
+           f"eq=brightness={-darken:.2f}:saturation=1.12,setsar=1")
+    return args, flt
+
+
+def _multi_bg(clips: list, dur: float, idx: int, darken: float) -> str | None:
+    """Sahne içinde birden çok klip: her biri kendi payında, aralarında kısa çapraz geçiş. Tek mp4 döner."""
+    items = []
+    for c in clips:
+        c = {"q": c} if isinstance(c, str) else dict(c)
+        path = stock.fetch(c["q"], min_duration=dur / max(1, len(clips)), seed=idx + len(items))
+        if path:
+            items.append((path, c.get("at")))
+    if not items:
+        return None
+    n = len(items)
+    starts = [a if a is not None else dur * k / n for k, (_, a) in enumerate(items)]
+    starts[0] = 0.0
+    bounds = starts[1:] + [dur]
+    cmd = ["ffmpeg", "-y", "-v", "error"]
+    parts = []
+    for k, (path, _) in enumerate(items):
+        seg = bounds[k] - starts[k] + (XF if k < n - 1 else 0)
+        args, flt = _bg_filter(path, seg, idx + k, darken, f"[{k}:v]")
+        cmd += args
+        parts.append(f"{flt},trim=duration={seg:.3f},setpts=PTS-STARTPTS[s{k}]")
+    chain, last = "", "[s0]"
+    for k in range(1, n):
+        # önceki parça XF kadar uzun tutuldu: geçiş tam sınırda başlar
+        chain += f";{last}[s{k}]xfade=transition=fade:duration={XF}:offset={starts[k]:.3f}[x{k}]"
+        last = f"[x{k}]"
+    out = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False).name
+    cmd += ["-filter_complex", ";".join(parts) + chain, "-map", last, "-t", f"{dur:.3f}", "-r", str(FPS),
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-pix_fmt", "yuv420p", "-an", out]
+    subprocess.run(cmd, check=True)
+    return out
+
+
 def render_scene(out: str, *, duration: float, stock_query: str | list | None, graphics: list, idx: int,
                  accent: str = "#FACC15", fallback: tuple[str, str] = ("#0F172A", "#1D4ED8"),
                  shade: bool = True, darken: float = 0.12, wipe_in: bool = False, wipe_out: bool = False,
                  progress: tuple[float, float] | None = None) -> str:
     dur = max(0.5, duration)
-    queries = stock_query if isinstance(stock_query, list) else ([stock_query] if stock_query else [])
-    clip = None
-    for q in queries:
-        clip = stock.fetch(q, min_duration=dur, seed=idx)
-        if clip:
-            break
+    clip, multi = None, None
+    if isinstance(stock_query, dict) and stock_query.get("clips"):  # {"clips": [...]} = sahne içi kesmeler
+        multi = _multi_bg(stock_query["clips"], dur, idx, darken)
+    else:
+        queries = stock_query if isinstance(stock_query, list) else ([stock_query] if stock_query else [])
+        for q in queries:
+            clip = stock.fetch(q, min_duration=dur, seed=idx)
+            if clip:
+                break
 
     spec = {"duration": dur, "fps": FPS, "elements": graphics or [], "accent": accent, "shade": shade,
             "wipe": wipe_out, "wipe_in": wipe_in, "wipe_dir": 1, "scale": SCALE}
@@ -116,16 +168,14 @@ def render_scene(out: str, *, duration: float, stock_query: str | list | None, g
         spec_path = f.name
 
     cmd = ["ffmpeg", "-y", "-v", "error"]
-    if clip:
-        src_d = _probe_duration(clip)
-        start = max(0.0, min(src_d - dur, src_d * 0.15)) if src_d > dur else 0.0
-        cmd += ["-ss", f"{start:.2f}", "-stream_loop", "-1", "-i", clip]
+    if multi:
+        cmd += ["-i", multi]
+        bg = f"[0:v]fps={FPS},tpad=stop_mode=clone:stop_duration=1,setsar=1[bg]"
+    elif clip:
         # dikey kapla, hafif yakınlaş ve yatay kay (her sahnede farklı yön)
-        d = 1 if idx % 2 == 0 else -1
-        crop0 = _cropdetect(clip, start)
-        bg = (f"[0:v]fps={FPS},{crop0}scale=w='if(gt(a,{W}/{H}),-2,{int(W * 1.12)})':h='if(gt(a,{W}/{H}),{int(H * 1.12)},-2)',"
-              f"crop={W}:{H}:x='(iw-{W})/2+{d}*(iw-{W})/2*0.8*(t/{dur:.3f}-0.5)':y='(ih-{H})/2',"
-              f"eq=brightness={-darken:.2f}:saturation=1.12,setsar=1[bg]")
+        args, flt = _bg_filter(clip, dur, idx, darken)
+        cmd += args
+        bg = flt + "[bg]"
     else:
         c0, c1 = fallback
         cmd += ["-f", "lavfi", "-i", f"gradients=s={W}x{H}:c0={c0}:c1={c1}:x0=0:y0=0:x1={W}:y1={H}:speed=0.02:r={FPS}"]
@@ -154,6 +204,8 @@ def render_scene(out: str, *, duration: float, stock_query: str | list | None, g
         node.stdout.close()
         rc = node.wait()
         os.unlink(spec_path)
+        if multi:
+            os.unlink(multi)
     if rc != 0:
         raise RuntimeError(f"Grafik çizimi başarısız (sahne {idx}).")
     return out

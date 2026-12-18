@@ -1,0 +1,334 @@
+{
+  "tts_mode": "single",
+  "voice": "Zephyr",
+  "style": "Enerjik ve samimi bir seyahat içerik üreticisi gibi; heyecanlı ama net, anlaşılır ve doğal bir Türkçe ile konuş",
+  "caption_position": "bottom",
+  "accent": "#C8102E",
+  "transition": "wipe",
+  "progress_bar": true,
+  "music": "commons:File:SERGO.TEL - April - duduk-improvisation2.ogg",
+  "music_volume": 0.12,
+  "max_duration": 78,
+  "music_start": 40,
+  "scenes": [
+    {
+      "text": "Gürcistan'da nereleri görmeli, nelere dikkat etmeli? İkinci bölüm, başlıyoruz!",
+      "stock": {
+        "clips": [
+          "pixabay:29396|georgia",
+          "pixabay:29392|georgia",
+          "pixabay:90564|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "title",
+          "kicker": "BÖLÜM 2 / 2",
+          "text": "Gürcistan'da\n*ne görülür?*",
+          "y": 0.13,
+          "size": 100,
+          "at": 0.1
+        }
+      ]
+    },
+    {
+      "text": "Kısa bilgi: başkent Tiflis. Para birimi Gürcü larisi; bir lari yaklaşık on dokuz lira. Resmi dil Gürcüce ve saat bizden bir saat ileri.",
+      "stock": {
+        "clips": [
+          "pixabay:29410|georgia",
+          "pixabay:29412|georgia",
+          "pixabay:29407|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "idcard",
+          "y": 0.12,
+          "at": 0.1,
+          "emoji": "🇬🇪",
+          "name": "Gürcistan",
+          "code": "GEO",
+          "header": "ÜLKE KİMLİĞİ · COUNTRY PROFILE",
+          "fields": [
+            {
+              "label": "Başkent",
+              "icon": "🏛️",
+              "value": "Tiflis",
+              "on": "başkent"
+            },
+            {
+              "label": "Para birimi",
+              "icon": "💰",
+              "value": "Gürcü larisi (₾)",
+              "on": "para"
+            },
+            {
+              "label": "Kur · 18 Ara 2026",
+              "icon": "💱",
+              "value": "*1 ₾ ≈ 19 TL*",
+              "on": "yaklaşık"
+            },
+            {
+              "label": "Resmi dil",
+              "icon": "🗣️",
+              "value": "Gürcüce",
+              "on": "resmi"
+            },
+            {
+              "label": "Saat farkı",
+              "icon": "🕐",
+              "value": "Türkiye *+1 saat*",
+              "on": "saat"
+            }
+          ],
+          "mrz": [
+            "P<GEO<GURCISTAN<<TIFLIS<<<<<<<<<<<<<",
+            "GEL<<KA<<UTC+4<<<<<<<<<<<<<<<<<<<<<<"
+          ]
+        }
+      ]
+    },
+    {
+      "text": "Tiflis'te eski şehirde kaybol: kükürt hamamlarının olduğu Abanotubani, tepede Narikala Kalesi ve camdan Barış Köprüsü hep yan yana.",
+      "stock": {
+        "clips": [
+          "pixabay:110922|georgia",
+          "pixabay:29404|georgia",
+          "pixabay:29403|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "place",
+          "y": 0.13,
+          "kicker": "📍 ESKİ ŞEHİR",
+          "title": "*Abanotubani*",
+          "sub": "KÜKÜRT HAMAMLARI",
+          "on": "kükürt",
+          "at": 2.0
+        },
+        {
+          "type": "place",
+          "y": 0.37,
+          "kicker": "📍 TİFLİS",
+          "title": "*Narikala* Kalesi",
+          "rotate": 3,
+          "on": "narikala",
+          "at": 4.0
+        },
+        {
+          "type": "place",
+          "y": 0.6,
+          "kicker": "📍 KURA NEHRİ",
+          "title": "Barış *Köprüsü*",
+          "rotate": -2,
+          "on": "barış",
+          "at": 5.5
+        }
+      ]
+    },
+    {
+      "text": "Gürcistan dünyanın en eski Hristiyan ülkelerinden. Tiflis'teki Sameba Katedrali şehrin her yerinden görünüyor.",
+      "stock": {
+        "clips": [
+          "pixabay:29398|georgia",
+          "pixabay:29396|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "place",
+          "y": 0.15,
+          "kicker": "📍 TİFLİS",
+          "title": "Sameba *Katedrali*",
+          "sub": "KUTSAL TESLİS",
+          "on": "sameba",
+          "at": 3.0
+        }
+      ]
+    },
+    {
+      "text": "Kafkas dağlarını görmek istersen Kazbegi'ye git. Tiflis'teki Didube otogarından minibüsle yaklaşık üç saat. Tepede Gergeti Teslise Kilisesi seni bekliyor.",
+      "stock": {
+        "clips": [
+          "pixabay:90564|georgia",
+          "pixabay:178262|georgia",
+          "pixabay:41294|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "tag",
+          "icon": "🚐",
+          "label": "Didube otogarı → Kazbegi",
+          "value": "*~3 saat*",
+          "y": 0.18,
+          "at": 0.5,
+          "code": "KAZBEGİ",
+          "header": "MİNİBÜS BİLETİ · DİDUBE",
+          "route": "TBS-KZB",
+          "fromName": "TİFLİS",
+          "toName": "KAZBEGİ",
+          "fields": [
+            [
+              "KALKIŞ",
+              "DİDUBE"
+            ]
+          ],
+          "on": "didube",
+          "vehicle": "🚐"
+        },
+        {
+          "type": "place",
+          "y": 0.62,
+          "kicker": "📍 KAZBEGİ (STEPANTSMİNDA)",
+          "title": "Gergeti *Teslise*",
+          "rotate": -3,
+          "on": "gergeti",
+          "at": 7.0
+        }
+      ]
+    },
+    {
+      "text": "Deniz istersen Batum: Karadeniz kıyısında uzun bir sahil, modern gökdelenler ve ünlü Ali ve Nino heykeli.",
+      "stock": {
+        "clips": [
+          "pixabay:238747|georgia",
+          "pixabay:238744|georgia",
+          "pixabay:209577|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "place",
+          "y": 0.15,
+          "kicker": "📍 BATUM · KARADENİZ",
+          "title": "Ali ve *Nino*",
+          "sub": "HAREKETLİ HEYKEL",
+          "on": "ali",
+          "at": 5.0
+        }
+      ]
+    },
+    {
+      "text": "Yemekte mutlaka haçapuri ve hinkali dene. Gürcistan ayrıca şarabın anavatanlarından; geleneksel küp şarabı UNESCO listesinde.",
+      "stock": {
+        "clips": [
+          "pixabay:207322|georgia",
+          "pixabay:300890|georgia",
+          "pixabay:3152|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "list",
+          "y": 0.13,
+          "at": 0.2,
+          "gap": 1.0,
+          "title": "GÜRCÜ MUTFAĞI",
+          "subtitle": "mutlaka dene",
+          "items": [
+            {
+              "icon": "🧀",
+              "text": "Haçapuri",
+              "value": "peynirli"
+            },
+            {
+              "icon": "🥟",
+              "text": "Hinkali",
+              "value": "Gürcü mantısı"
+            },
+            {
+              "icon": "🍷",
+              "text": "Kvevri şarabı",
+              "value": "UNESCO"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "text": "En iyi zaman Mayıs, Haziran ve Eylül, Ekim. Tiflis'te kart her yerde geçiyor ama köyler için yanında nakit lari bulundur.",
+      "stock": {
+        "clips": [
+          "pixabay:29390|georgia",
+          "pixabay:29407|georgia",
+          "pixabay:156463|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "list",
+          "y": 0.13,
+          "at": 0.2,
+          "gap": 1.2,
+          "title": "İPUCU NOTU",
+          "subtitle": "yola çıkmadan",
+          "items": [
+            {
+              "icon": "🌸",
+              "text": "İlkbahar",
+              "value": "Mayıs–Haziran"
+            },
+            {
+              "icon": "🍂",
+              "text": "Sonbahar",
+              "value": "Eylül–Ekim"
+            },
+            {
+              "icon": "💳",
+              "text": "Tiflis",
+              "value": "kart geçer"
+            },
+            {
+              "icon": "💵",
+              "text": "Köyler",
+              "value": "nakit lari"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "text": "Birinci bölümü profilden izle, sıradaki ülkeyi yorumlara yaz! Beğen, paylaş ve takip etmeyi unutma!",
+      "stock": {
+        "clips": [
+          "pixabay:29404|georgia",
+          "pixabay:110922|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "cta",
+          "text": "Sıradaki durak *neresi?*",
+          "sub": "1. bölüm profilde 👈",
+          "y": 0.3,
+          "at": 0.15
+        }
+      ]
+    }
+  ],
+  "instagram": {
+    "caption": "🇬🇪 Gürcistan'da ne görülür, nelere dikkat? (Bölüm 2/2)\n🏛️ Başkent Tiflis · 💰 Lari (1 ₾ ≈ 19 TL, 18.12.2026) · 🗣️ Gürcüce · 🕐 +1 saat\n📍 Tiflis: Abanotubani kükürt hamamları, Narikala Kalesi, Barış Köprüsü, Sameba Katedrali\n🏔️ Kazbegi: Didube otogarından minibüsle ~3 saat, Gergeti Teslise Kilisesi\n🌊 Batum: Karadeniz sahili, Ali ve Nino heykeli\n🥟 Haçapuri, hinkali ve UNESCO listesindeki küp (kvevri) şarabı\n📅 En iyi zaman: Mayıs–Haziran, Eylül–Ekim · 💵 Köyler için nakit lari taşı\n👈 1. bölüm (nasıl gidilir, kaça mal olur) profilde!",
+    "hashtags": [
+      "buradanoraya",
+      "gürcistan",
+      "tiflis",
+      "batum",
+      "kazbegi",
+      "seyahat",
+      "gezi",
+      "gezilecekyerler",
+      "yurtdışıtatil",
+      "keşfet"
+    ]
+  },
+  "kaynaklar": [
+    "https://www.rome2rio.com/s/Tbilisi/Stepantsminda",
+    "https://wander-lush.org/didube-bus-station-tbilisi/",
+    "https://wander-lush.org/best-time-to-visit-georgia/",
+    "https://www.intrepidtravel.com/uk/georgia/best-time-to-visit-georgia",
+    "https://ich.unesco.org/en/RL/ancient-georgian-traditional-qvevri-wine-making-method-00870",
+    "Kur: 1 USD ≈ 51,4 TL, 1 USD ≈ 2,7 GEL (18 Aralık 2026)"
+  ]
+}

@@ -1,0 +1,299 @@
+{
+  "tts_mode": "single",
+  "voice": "Zephyr",
+  "style": "Enerjik ve samimi bir seyahat içerik üreticisi gibi; heyecanlı ama net, anlaşılır ve doğal bir Türkçe ile konuş",
+  "caption_position": "bottom",
+  "accent": "#C8102E",
+  "transition": "wipe",
+  "progress_bar": true,
+  "music": "commons:File:SERGO.TEL - April - duduk-improvisation2.ogg",
+  "music_volume": 0.12,
+  "max_duration": 78,
+  "scenes": [
+    {
+      "text": "Gürcistan'a sadece kimlikle gidebilirsin! Peki nasıl gidilir, kaça mal olur? Birinci bölüm, başlıyoruz!",
+      "stock": {
+        "clips": [
+          "pixabay:110922|georgia",
+          "pixabay:29404|georgia",
+          "pixabay:29395|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "title",
+          "kicker": "BÖLÜM 1 / 2",
+          "text": "Gürcistan'a\n*nasıl gidilir?*",
+          "y": 0.13,
+          "size": 100,
+          "at": 0.1
+        }
+      ]
+    },
+    {
+      "text": "Türk vatandaşları yeni tip çipli kimlikle, vizesiz olarak bir yıla kadar kalabiliyor.",
+      "stock": {
+        "clips": [
+          "pixabay:29396|georgia",
+          "pixabay:29410|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "stamp",
+          "text": "VİZESİZ",
+          "sub": "Çipli kimlikle · 1 yıla kadar",
+          "color": "#1D6B3A",
+          "y": 0.14,
+          "at": 0.4,
+          "top": "TBS · GEORGIA",
+          "old": "GİRİŞ · ENTRY",
+          "oldDate": "TBS"
+        }
+      ]
+    },
+    {
+      "text": "Ama dikkat! Ocak 2026'dan beri seyahat sağlık sigortası zorunlu. Girişte sorulabilir, poliçeni yanında taşı.",
+      "stock": {
+        "clips": [
+          "pixabay:29806|georgia",
+          "pixabay:30870|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "tag",
+          "icon": "🩺",
+          "label": "1 Ocak 2026'dan beri",
+          "value": "Sigorta *zorunlu*",
+          "y": 0.2,
+          "at": 0.3,
+          "code": "SAĞLIK",
+          "header": "GİRİŞ ŞARTI",
+          "fields": [
+            [
+              "POLİÇE",
+              "YANINDA OLSUN"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "text": "En kolay yol uçak: İstanbul'dan Tiflis'e uçuş yaklaşık iki saat on dakika. Batum'a da direkt uçuşlar var.",
+      "stock": {
+        "clips": [
+          "pixabay:4732|georgia",
+          "pixabay:32948|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "map",
+          "from": {
+            "name": "İstanbul",
+            "lon": 28.97,
+            "lat": 41.01
+          },
+          "to": {
+            "name": "Tiflis",
+            "lon": 44.79,
+            "lat": 41.72
+          },
+          "highlight": "GEO",
+          "info": "Uçuş: *~2 sa 10 dk*",
+          "y": 0.16,
+          "at": 0.1,
+          "fly": 2.0
+        }
+      ]
+    },
+    {
+      "text": "Tiflis havalimanından şehir merkezine 337 numaralı otobüs gidiyor; bilet sadece bir lari ve kartla ödeniyor.",
+      "stock": {
+        "clips": [
+          "pixabay:142755|georgia",
+          "pixabay:29395|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "tag",
+          "icon": "🚌",
+          "label": "Havalimanı → Şehir merkezi",
+          "value": "*1 ₾* · kartla öde",
+          "y": 0.2,
+          "at": 0.4,
+          "code": "337",
+          "header": "OTOBÜS BİLETİ · BUS 337",
+          "route": "TBS-MRK",
+          "fromName": "HAVALİMANI",
+          "toName": "MERKEZ",
+          "fields": [
+            [
+              "HAT",
+              "337"
+            ],
+            [
+              "ÖDEME",
+              "KART"
+            ]
+          ],
+          "on": "otobüs",
+          "vehicle": "🚌"
+        }
+      ]
+    },
+    {
+      "text": "Karadan da gidebilirsin: Hopa'daki Sarp sınır kapısı yürüyerek geçiliyor ve Batum yaklaşık yarım saat ötede.",
+      "stock": {
+        "clips": [
+          "pixabay:238743|georgia",
+          "pixabay:209577|georgia",
+          "pixabay:238747|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "tag",
+          "icon": "🚶",
+          "label": "Hopa · Sarp sınır kapısı",
+          "value": "*Yürüyerek* geçiş",
+          "y": 0.2,
+          "at": 0.5,
+          "code": "SARP",
+          "header": "KARA YOLU · SINIR KAPISI",
+          "route": "SRP-BTM",
+          "fromName": "SARP",
+          "toName": "BATUM",
+          "fields": [
+            [
+              "BATUM",
+              "~30 DK"
+            ]
+          ],
+          "on": "sarp",
+          "vehicle": "🚶"
+        }
+      ]
+    },
+    {
+      "text": "Günübirlik Batum gezisinde bile kimlik ve sigorta şart, unutma!",
+      "stock": {
+        "clips": [
+          "pixabay:238744|georgia",
+          "pixabay:200450|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "stamp",
+          "text": "DİKKAT!",
+          "sub": "Kimlik + sigorta",
+          "color": "#B91C1C",
+          "y": 0.14,
+          "at": 0.2,
+          "rotate": 6,
+          "top": "SARP · GİRİŞ",
+          "old": "GİRİŞ · ENTRY",
+          "oldDate": "SRP"
+        }
+      ]
+    },
+    {
+      "text": "Peki üç gecelik bir Tiflis tatili ne tutar? Uçak beş ila dokuz bin, üç gece otel altı ila on iki bin, harcamalar dört buçuk ila on iki bin. Toplam kişi başı on beş ile otuz üç bin lira!",
+      "stock": {
+        "clips": [
+          "pixabay:29396|georgia",
+          "pixabay:29403|georgia",
+          "pixabay:154307|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "list",
+          "y": 0.13,
+          "at": 0.3,
+          "gap": 1.6,
+          "items": [
+            {
+              "icon": "✈️",
+              "text": "Uçak",
+              "value": "5–9 bin"
+            },
+            {
+              "icon": "🏨",
+              "text": "3 gece otel",
+              "value": "6–12 bin"
+            },
+            {
+              "icon": "🥟",
+              "text": "Harcama",
+              "value": "4,5–12 bin"
+            }
+          ],
+          "title": "TİFLİS · 3 GECE",
+          "subtitle": "kişi başı · Aralık 2026"
+        },
+        {
+          "type": "counter",
+          "label": "Toplam",
+          "from": 0,
+          "to": 15000,
+          "to2": 33000,
+          "suffix": " TL",
+          "note": "tahmini · tarihe göre değişir",
+          "y": 0.44,
+          "dur": 1.8,
+          "on": "toplam",
+          "at": 7.5
+        }
+      ]
+    },
+    {
+      "text": "İkinci bölümde gezilecek yerler ve ipuçları var, profilden izle! Beğen, paylaş ve takip etmeyi unutma!",
+      "stock": {
+        "clips": [
+          "pixabay:29410|georgia",
+          "pixabay:110922|georgia"
+        ]
+      },
+      "graphics": [
+        {
+          "type": "cta",
+          "text": "2. bölüm *profilde!*",
+          "sub": "Gezilecek yerler + ipuçları 👉",
+          "y": 0.3,
+          "at": 0.15
+        }
+      ]
+    }
+  ],
+  "instagram": {
+    "caption": "🇬🇪 Gürcistan'a nasıl gidilir, kaça mal olur? (Bölüm 1/2)\n🪪 Yeni tip çipli kimlikle vizesiz, 1 yıla kadar.\n⚠️ 1 Ocak 2026'dan beri seyahat sağlık sigortası zorunlu (günübirlik Batum dahil).\n✈️ İstanbul–Tiflis ~2 sa 10 dk; Batum'a da direkt uçuş var.\n🚌 Havalimanı → merkez: 337 numaralı otobüs, 1 lari, kartla.\n🚶 Kara yolu: Hopa–Sarp sınır kapısı yürüyerek geçilir, Batum ~30 dk.\n💰 3 gece Tiflis kişi başı ~15.000–33.000 TL (Aralık 2026, tarihe göre değişir).\n👉 2. bölüm: gezilecek yerler ve ipuçları profilde!",
+    "hashtags": [
+      "buradanoraya",
+      "gürcistan",
+      "tiflis",
+      "batum",
+      "seyahat",
+      "gezi",
+      "vizesizülkeler",
+      "kimlikleseyahat",
+      "yurtdışıtatil",
+      "ucuztatil",
+      "keşfet"
+    ]
+  },
+  "kaynaklar": [
+    "https://www.mfa.gov.tr/gurcistan-seyahat-edecek-turk-vatandaslarinin-dikkatine.tr.mfa",
+    "https://www.flypgs.com/pasaportsuz-gidilen-ulkeler",
+    "https://www.enuygun.com/ucak-bileti/istanbul-tiflis-ista-tbsa/",
+    "https://sakhva-travel.com/en/blog/tbilisi-prices-2026/",
+    "https://www.tgrthaber.com/gundem/gurcistandan-turk-vatandaslari-icin-yeni-karar-artik-yalnizca-kimlikle-girilemeyecek-3268021",
+    "https://www.enuygun.com/bilgi/gurcistan-a-nasil-gidilir/",
+    "https://www.tbilisiairport.com/en-EN/bus/page/bus",
+    "https://blog.wego.com/tbilisi-airport-transfer/",
+    "Kur: 1 USD ≈ 51,4 TL, 1 USD ≈ 2,7 GEL (18 Aralık 2026)"
+  ]
+}

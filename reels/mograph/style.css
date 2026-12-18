@@ -27,6 +27,10 @@ html, body { margin: 0; padding: 0; background: transparent; }
 .title { position: absolute; left: 50px; right: 50px; text-align: center; font-family: Serif, "Noto Color Emoji", serif;
   line-height: 1.08; text-shadow: 0 4px 24px rgba(0,0,0,.7), 0 2px 6px rgba(0,0,0,.6); }
 .title .line { display: block; }
+.title .tkick { display: inline-block; margin-bottom: 22px; padding: 10px 26px 10px 20px; border-radius: 10px;
+  background: var(--accent); color: #fff; font: 700 34px/1 Mono, monospace; letter-spacing: 4px; opacity: 0;
+  box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.title .tkick span { font-family: "DejaVu Sans", sans-serif; margin-right: 6px; }
 .title .wmask { display: inline-block; overflow: hidden; vertical-align: bottom; padding: 0 4px 12px; margin-bottom: -12px; }
 .title .word { display: inline-block; transform: translateY(110%); }
 .title .hand { position: relative; display: inline-block; font-family: Hand, cursive; font-weight: 700; color: var(--hand);
@@ -232,3 +236,5 @@ html, body { margin: 0; padding: 0; background: transparent; }
 .pl-t { font-family: Hand; font-weight: 700; font-size: 88px; line-height: 1.02; margin-top: 6px; }
 .pl-t .hl { color: var(--accent); }
 .pl-s { font-family: Mono; font-weight: 700; font-size: 26px; letter-spacing: 2px; color: var(--muted); margin-top: 10px; }
+
+.tk-veh { position: absolute; font-size: 46px; line-height: 1; font-family: "Noto Color Emoji", sans-serif; }
