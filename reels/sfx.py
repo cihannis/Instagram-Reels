@@ -308,14 +308,108 @@ def bell() -> np.ndarray:
     return _reverb(_pan(y, 0.0), 1.4, 0.3)
 
 
+# ---------- yumuşak seyahat paleti: kâğıt, boğuk damga, yumuşak pop/tık, marimba tınısı ----------
+def _fade(x: np.ndarray, a: float = 0.006, r: float = 0.04) -> np.ndarray:
+    """Tıklamasız başlangıç/bitiş için yumuşak kenarlar."""
+    x = x.copy()
+    na, nr = max(1, int(RATE * a)), max(1, int(RATE * r))
+    x[:na] *= np.sin(np.linspace(0, np.pi / 2, na)) ** 2
+    x[-nr:] *= np.cos(np.linspace(0, np.pi / 2, nr)) ** 2
+    return x
+
+
+def paper(dur: float = 0.42) -> np.ndarray:
+    """Kâğıt hışırtısı / masada kayma: orta frekanslı, tepesiz, yumuşak zarf."""
+    n = int(RATE * dur)
+    t = np.linspace(0, 1, n)
+    nb = max(2, (n - 2048) // 512 + 1)
+    y = _sweep_filter(_noise(n, 21), np.geomspace(900, 1500, nb), 0.55)
+    grain = 1 + 0.35 * _lowpass(_noise(n, 22), 40) * 6  # düzensiz sürtünme
+    y = y * np.clip(grain, 0.3, 2) * np.sin(np.pi * t) ** 1.2
+    st = _pan(_fade(y, 0.02, 0.08), np.linspace(-0.25, 0.25, n))
+    return _reverb(st, 0.5, 0.12)
+
+
+def thud() -> np.ndarray:
+    """Boğuk damga 'tok'u: alçak, kısa, tiz bileşensiz."""
+    n = int(RATE * 0.45)
+    t = np.arange(n) / RATE
+    f = 135 + 70 * np.exp(-t * 40)  # telefon hoparlöründe de duyulsun
+    body = np.sin(2 * np.pi * np.cumsum(f) / RATE) * np.exp(-t * 14)
+    tap = _sweep_filter(_noise(n + 2048, 23), np.array([650.0]), 0.5)[:n] * np.exp(-t * 55) * 0.8
+    return _reverb(_pan(_fade(body + tap, 0.003, 0.08), 0.0), 0.6, 0.1)
+
+
+def soft_pop() -> np.ndarray:
+    """Yumuşak 'pup': ahşap/baloncuk benzeri, tıklama yok."""
+    n = int(RATE * 0.18)
+    t = np.arange(n) / RATE
+    f = 380 + 160 * np.exp(-t * 30)
+    y = np.sin(2 * np.pi * np.cumsum(f) / RATE) * np.exp(-t * 26)
+    return _reverb(_pan(_fade(y, 0.006, 0.05), 0.0), 0.35, 0.08)
+
+
+def soft_tick() -> np.ndarray:
+    """Kısa, yuvarlak 'tık' (kalem dokunuşu gibi)."""
+    n = int(RATE * 0.07)
+    t = np.arange(n) / RATE
+    y = np.sin(2 * np.pi * 900 * t) * np.exp(-t * 70) * np.hanning(n) ** 0.3
+    return _pan(_fade(y, 0.002, 0.02), 0.0)
+
+
+def soft_chime() -> np.ndarray:
+    """Marimba tınısında iki nota (Do-Mi): sıcak, kısa, tiz kulak tırmalamaz."""
+    n = int(RATE * 1.1)
+    t = np.arange(n) / RATE
+    y = np.zeros(n)
+    for k, f in enumerate((523.25, 659.25)):
+        st = int(RATE * 0.09 * k)
+        tt = t[: n - st]
+        note = (np.sin(2 * np.pi * f * tt) + 0.18 * np.sin(2 * np.pi * f * 4 * tt) * np.exp(-tt * 18)) * np.exp(-tt * 4.5)
+        y[st:] += note * (0.85 if k else 1.0)
+    return _reverb(_pan(_fade(y, 0.004, 0.2), 0.0), 1.0, 0.18)
+
+
+def soft_whoosh() -> np.ndarray:
+    """Geçiş için yumuşak hava sesi: tizleri kesik, uzun yükselme."""
+    n = int(RATE * 0.75)
+    t = np.linspace(0, 1, n)
+    nb = max(2, (n - 2048) // 512 + 1)
+    y = _sweep_filter(_noise(n, 24), np.geomspace(300, 1400, nb), 0.6)
+    y = y * np.sin(np.pi * t) ** 2.2
+    return _reverb(_pan(y, np.linspace(-0.6, 0.6, n)), 0.8, 0.18)
+
+
+def soft_flyby() -> np.ndarray:
+    """Uzaktan geçen uçak: alçak uğultu, keskin tepe yok."""
+    n = int(RATE * 2.2)
+    t = np.linspace(-1, 1, n)
+    y = _lowpass(_noise(n, 25), 420) * 4 + _lowpass(_noise(n, 26), 120) * 3
+    env = 1 / (1 + 5 * t ** 2) * np.sin(np.pi * (t + 1) / 2) ** 2
+    return _reverb(_pan(y * env, np.clip(t, -1, 1) * 0.8), 0.9, 0.15)
+
+
+def _soften_bus(buf: np.ndarray) -> np.ndarray:
+    """Tüm efekt kanalında tizleri yumuşat (3 kHz üstü kademeli kıs, 9 kHz üstü belirgin kıs)."""
+    L = buf.shape[0]
+    fr = np.fft.rfftfreq(L, 1 / RATE)
+    g = 1 / np.sqrt(1 + (fr / 4500.0) ** 4)
+    for ch in range(buf.shape[1]):
+        buf[:, ch] = np.fft.irfft(np.fft.rfft(buf[:, ch]) * g, L)
+    return buf
+
+
 SOUNDS = {"whoosh": whoosh, "boing": boing, "pop": pop, "ding": ding, "chime": chime,
           "tada": tada, "sparkle": sparkle, "slide_up": slide_up, "wow": wow, "tick": tick,
           "steps": steps, "brr": brr, "rumble": rumble, "bubble": bubble,
           "swoosh": swoosh, "whoosh_short": whoosh_short, "impact": impact, "riser": riser, "cash": cash,
-          "flyby": flyby, "ui_pop": ui_pop, "wood_tick": wood_tick, "bell": bell}
+          "flyby": flyby, "ui_pop": ui_pop, "wood_tick": wood_tick, "bell": bell,
+          "paper": paper, "thud": thud, "soft_pop": soft_pop, "soft_tick": soft_tick, "soft_chime": soft_chime,
+          "soft_whoosh": soft_whoosh, "soft_flyby": soft_flyby}
 
 
-def render(events: list[tuple[float, str, float]], total: float, out_path: str, volume: float = 0.5) -> str:
+def render(events: list[tuple[float, str, float]], total: float, out_path: str, volume: float = 0.5,
+           soft: bool = True) -> str:
     """events: (zaman_sn, ses_adı, şiddet 0-1)."""
     buf = np.zeros((int(RATE * (total + 3.0)), 2))
     cache: dict[str, np.ndarray] = {}
@@ -334,8 +428,10 @@ def render(events: list[tuple[float, str, float]], total: float, out_path: str, 
         en = min(len(buf), st + len(snd))
         if en > st:
             buf[st:en] += snd[: en - st]
+    if soft:
+        buf = _soften_bus(buf)
     peak = np.max(np.abs(buf)) or 1.0
-    buf = np.tanh(buf / peak * 1.2) / np.tanh(1.2) * volume  # yumuşak sınırlayıcı
+    buf = np.tanh(buf / peak * 1.2) / np.tanh(1.2) * volume * (0.75 if soft else 1.0)  # yumuşak sınırlayıcı
     with wave.open(out_path, "wb") as w:
         w.setnchannels(2)
         w.setsampwidth(2)
@@ -351,11 +447,11 @@ def events_for(scenes, transitions: list[str]) -> list[tuple[float, str, float]]
     n = len(scenes)
     for i, sc in enumerate(scenes):
         before = len(ev)
+        pro = bool(getattr(sc, "graphics", None) or getattr(sc, "stock", None))
         if i == 0:
-            ev.append((0.05, "sparkle", 0.9))  # kanca: ilk saniyede dikkat çek
+            ev.append((0.05, "soft_chime" if pro else "sparkle", 0.6 if pro else 0.9))  # kanca
         elif transitions[i - 1] != "none":
-            pro = bool(getattr(sc, "graphics", None) or getattr(sc, "stock", None))
-            ev.append((t - 0.35, "swoosh" if pro else "whoosh", 1.0))
+            ev.append((t - 0.4, "soft_whoosh", 0.6) if pro else (t - 0.35, "whoosh", 1.0))
         cast = [{"name": c} if isinstance(c, str) else c for c in (sc.cast or [])]
         acts = {c.get("action") for c in cast}
         poses = {c.get("pose") for c in cast}
@@ -396,36 +492,44 @@ def events_for(scenes, transitions: list[str]) -> list[tuple[float, str, float]]
         for g in getattr(sc, "graphics", None) or []:
             at = t + float(g.get("at", 0.0))
             kind = g.get("type")
-            if kind == "stamp":
-                ev.append((at - 0.75, "riser", 0.5))
-                ev.append((at + 0.16, "impact", 1.0))
+            if kind == "stamp":  # pasaport kayar, damga boğuk 'tok'
+                ev.append((at - 0.55, "paper", 0.45))
+                ev.append((at + 0.12, "thud", 0.85))
             elif kind == "map":
-                ev.append((at + 0.3, "flyby", 0.9))
-                ev.append((at + 0.4 + float(g.get("fly", 2.2)), "bell", 0.6))
+                ev.append((at, "paper", 0.4))
+                ev.append((at + 0.5, "soft_flyby", 0.4))
+                ev.append((at + 0.5 + float(g.get("fly", 2.2)), "soft_pop", 0.35))
             elif kind == "counter":
                 dur = float(g.get("dur", 1.6))
-                ev.append((at - 0.2, "riser", 0.6))
-                for k in range(10):
-                    ev.append((at + dur * (k / 10) ** 0.6, "wood_tick", 0.45))
-                ev.append((at + dur, "cash", 1.0))
+                for k in range(5):
+                    ev.append((at + dur * (k / 5) ** 0.7, "soft_tick", 0.25))
+                ev.append((at + dur, "soft_chime", 0.5))
             elif kind == "list":
+                ev.append((at, "paper", 0.5))
                 for k in range(len(g.get("items", []))):
-                    ev.append((at + k * float(g.get("gap", 0.5)), "whoosh_short", 0.5))
-                    ev.append((at + k * float(g.get("gap", 0.5)) + 0.25, "ui_pop", 0.5))
+                    ev.append((at + 0.4 + k * float(g.get("gap", 0.4)), "soft_tick", 0.3))
             elif kind == "tag":
-                ev.append((at, "whoosh_short", 0.6))
-                ev.append((at + 0.3, "cash" if "TL" in str(g.get("value", "")) else "ui_pop", 0.55))
+                ev.append((at, "paper", 0.5))
+                ev.append((at + 0.35, "soft_pop", 0.3))
             elif kind == "flag":
-                ev.append((at, "sparkle", 0.7))
+                ev.append((at, "paper", 0.4))
+                ev.append((at + 0.85, "thud", 0.45))
+            elif kind == "idcard":
+                ev.append((at, "paper", 0.5))
+                for f in g.get("fields", []) or []:
+                    if isinstance(f, dict) and f.get("at") is not None:
+                        ev.append((t + float(f["at"]), "soft_tick", 0.22))
+            elif kind == "place":
+                ev.append((at + 0.25, "soft_pop", 0.35))
             elif kind == "cta":
-                ev.append((at, "whoosh_short", 0.6))
-            elif kind == "social":  # beğen · paylaş · takip et: her düğmede pop, dokunuşta tık
+                ev.append((at, "paper", 0.45))
+            elif kind == "social":
                 for k in range(3):
-                    ev.append((at + k * 0.18, "ui_pop", 0.6))
-                    ev.append((at + 0.75 + k * 0.45, "wood_tick", 0.6))
-                ev.append((at + 0.75 + 2 * 0.45 + 0.1, "bell", 0.7))
-            else:  # title
-                ev.append((at, "ui_pop", 0.6))
+                    ev.append((at + k * 0.18, "soft_pop", 0.3))
+                    ev.append((at + 0.75 + k * 0.45, "soft_tick", 0.3))
+                ev.append((at + 0.75 + 2 * 0.45 + 0.1, "soft_chime", 0.4))
+            elif kind == "title" and i > 0:
+                ev.append((at, "soft_pop", 0.3))
         if i == n - 1 and not any(g.get("type") == "social" for g in (getattr(sc, "graphics", None) or [])):
             ev.append((t + max(0.0, sc.duration - 2.9), "chime", 1.0))  # "Takip et" kartı
         if len(ev) == before:
