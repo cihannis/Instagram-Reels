@@ -1,11 +1,12 @@
-"""Ses efektleri: tamamen sentezlenir (telifsiz), seslendirmenin altına kısık seviyede karışır."""
+"""Ses efektleri: tamamen sentezlenir (telifsiz), stereo 48 kHz, seslendirmenin altına karışır."""
 from __future__ import annotations
 
 import wave
 
 import numpy as np
 
-RATE = 24000
+RATE = 48000
+_RNG = np.random.default_rng(11)
 
 
 def _env(n: int, attack: float = 0.01, decay: float = 6.0) -> np.ndarray:
@@ -155,18 +156,178 @@ def bubble(dur: float = 0.5) -> np.ndarray:
     return out
 
 
+# ================= sinematik efektler (katmanlı, stereo, yankılı) =================
+
+def _noise(n: int, seed: int = 0) -> np.ndarray:
+    return np.random.default_rng(seed).standard_normal(n)
+
+
+def _sweep_filter(x: np.ndarray, centers: np.ndarray, width: float = 0.35) -> np.ndarray:
+    """Zamanla kayan bant geçiren süzgeç (STFT üzerinde Gauss maske). centers: her blok için Hz."""
+    blk, hop = 2048, 512
+    win = np.hanning(blk)
+    out = np.zeros(len(x) + blk)
+    norm = np.zeros(len(x) + blk)
+    freqs = np.fft.rfftfreq(blk, 1 / RATE)
+    nb = max(1, (len(x) - blk) // hop + 1)
+    for b in range(nb):
+        i = b * hop
+        seg = x[i:i + blk]
+        if len(seg) < blk:
+            seg = np.pad(seg, (0, blk - len(seg)))
+        c = centers[min(len(centers) - 1, int(b * len(centers) / nb))]
+        lf = np.log(np.maximum(freqs, 20) / c)
+        mask = np.exp(-0.5 * (lf / width) ** 2)
+        y = np.fft.irfft(np.fft.rfft(seg * win) * mask)
+        out[i:i + blk] += y * win
+        norm[i:i + blk] += win ** 2
+    return (out / np.maximum(norm, 1e-3))[: len(x)]
+
+
+def _lowpass(x: np.ndarray, hz: float) -> np.ndarray:
+    a = np.exp(-2 * np.pi * hz / RATE)
+    y = np.empty_like(x)
+    acc = 0.0
+    for i, v in enumerate(x):
+        acc = (1 - a) * v + a * acc
+        y[i] = acc
+    return y
+
+
+def _reverb(st: np.ndarray, size: float = 1.2, mix: float = 0.25, seed: int = 3) -> np.ndarray:
+    """Basit stereo oda yankısı: üstel sönen, dekorele gürültü IR ile konvolüsyon."""
+    n = int(RATE * size)
+    t = np.arange(n) / RATE
+    out = np.zeros((st.shape[0] + n - 1, 2))
+    for ch in range(2):
+        ir = _noise(n, seed + ch) * np.exp(-t * 6.0 / size)
+        ir[: int(RATE * 0.012)] = 0  # ön gecikme
+        ir /= np.sqrt(np.sum(ir ** 2))
+        L = 1 << int(np.ceil(np.log2(st.shape[0] + n)))
+        wet = np.fft.irfft(np.fft.rfft(st[:, ch], L) * np.fft.rfft(ir, L), L)[: st.shape[0] + n - 1]
+        out[:, ch] = wet * mix
+        out[: st.shape[0], ch] += st[:, ch] * (1 - mix * 0.5)
+    return out
+
+
+def _pan(mono: np.ndarray, pan) -> np.ndarray:
+    """pan: -1 sol ... +1 sağ (sabit sayı ya da örnek başına dizi), eş güç."""
+    p = np.broadcast_to(np.asarray(pan, dtype=float), mono.shape)
+    a = (p + 1) * np.pi / 4
+    return np.stack([mono * np.cos(a), mono * np.sin(a)], axis=1)
+
+
+def swoosh(dur: float = 0.7, up: bool = True) -> np.ndarray:
+    n = int(RATE * dur)
+    t = np.linspace(0, 1, n)
+    x = _noise(n, 1) + 0.5 * _noise(n, 2)
+    f0, f1 = (250, 4200) if up else (3500, 300)
+    nb = max(2, (n - 2048) // 512 + 1)
+    cs = np.geomspace(f0, f1, nb) * (1 + 0.15 * np.sin(np.linspace(0, np.pi, nb)))
+    y = _sweep_filter(x, cs, 0.45)
+    env = np.sin(np.pi * np.clip(t, 0, 1)) ** 1.6
+    y = y * env
+    st = _pan(y, np.linspace(-0.8, 0.8, n))
+    return _reverb(st, 0.9, 0.22)
+
+
+def whoosh_short() -> np.ndarray:
+    return swoosh(0.38, up=True)
+
+
+def impact(dur: float = 1.6) -> np.ndarray:
+    n = int(RATE * dur)
+    t = np.arange(n) / RATE
+    f = 62 * np.exp(-t * 2.2) + 32
+    sub = np.sin(2 * np.pi * np.cumsum(f) / RATE) * np.exp(-t * 5.0)
+    body = _lowpass(_noise(n, 4), 900) * np.exp(-t * 18) * 3.0
+    click = np.zeros(n)
+    k = int(0.004 * RATE)
+    click[:k] = _noise(k, 5) * np.linspace(1, 0, k) * 0.8
+    mono = np.tanh(1.6 * (sub * 1.1 + body + click))
+    return _reverb(_pan(mono, 0.0), 1.0, 0.22)
+
+
+def riser(dur: float = 1.1) -> np.ndarray:
+    n = int(RATE * dur)
+    t = np.linspace(0, 1, n)
+    nb = max(2, (n - 2048) // 512 + 1)
+    y = _sweep_filter(_noise(n, 6), np.geomspace(400, 6000, nb), 0.5) * t ** 2.2
+    tone = np.sin(2 * np.pi * np.cumsum(220 + 660 * t ** 2) / RATE) * 0.25 * t ** 2
+    st = _pan(y + tone, np.sin(t * 20) * 0.3)
+    return _reverb(st, 0.8, 0.2)
+
+
+def cash(dur: float = 1.2) -> np.ndarray:
+    n = int(RATE * dur)
+    t = np.arange(n) / RATE
+    out = np.zeros(n)
+    for st, base in ((0.0, 2093), (0.09, 2637)):
+        k = int(st * RATE)
+        tt = t[: n - k]
+        bell = sum(a * np.sin(2 * np.pi * base * m * tt) * np.exp(-tt * d)
+                   for m, a, d in ((1, 0.6, 4.5), (2.76, 0.3, 7), (5.4, 0.15, 10), (8.9, 0.08, 14)))
+        out[k:] += bell
+    drawer = _lowpass(_noise(n, 7), 2500) * np.exp(-np.maximum(t - 0.18, 0) * 14) * (t > 0.18) * 0.7
+    return _reverb(_pan(out + drawer, 0.15), 1.0, 0.22)
+
+
+def flyby(dur: float = 2.4) -> np.ndarray:
+    n = int(RATE * dur)
+    t = np.linspace(-1, 1, n)
+    nb = max(2, (n - 2048) // 512 + 1)
+    tb = np.linspace(-1, 1, nb)
+    y = _sweep_filter(_noise(n, 8), 500 + 500 / (1 + 4 * tb ** 2) - 150 * tb, 0.7)
+    rumble = _lowpass(_noise(n, 9), 160) * 3
+    env = 1 / (1 + 6 * t ** 2) * np.sin(np.pi * (t + 1) / 2) ** 2
+    st = _pan((y + rumble) * env, np.clip(t * 1.2, -1, 1))
+    return _reverb(st, 1.0, 0.2)
+
+
+def ui_pop() -> np.ndarray:
+    n = int(RATE * 0.16)
+    t = np.arange(n) / RATE
+    f = 520 + 900 * (1 - np.exp(-t * 60))
+    tone = np.sin(2 * np.pi * np.cumsum(f) / RATE) * np.exp(-t * 32)
+    click = _lowpass(_noise(n, 10), 6000) * np.exp(-t * 300) * 0.4
+    return _reverb(_pan(tone + click, 0.0), 0.3, 0.07)
+
+
+def wood_tick() -> np.ndarray:
+    n = int(RATE * 0.06)
+    t = np.arange(n) / RATE
+    y = _sweep_filter(_noise(n + 2048, 11), np.array([1900.0]), 0.25)[:n] * np.exp(-t * 90)
+    return _pan(y, 0.0)
+
+
+def bell() -> np.ndarray:
+    n = int(RATE * 1.4)
+    t = np.arange(n) / RATE
+    y = sum(a * np.sin(2 * np.pi * 1318 * m * t) * np.exp(-t * d)
+            for m, a, d in ((1, 0.6, 3), (2.0, 0.25, 5), (3.01, 0.12, 7), (4.2, 0.06, 9)))
+    return _reverb(_pan(y, 0.0), 1.4, 0.3)
+
+
 SOUNDS = {"whoosh": whoosh, "boing": boing, "pop": pop, "ding": ding, "chime": chime,
           "tada": tada, "sparkle": sparkle, "slide_up": slide_up, "wow": wow, "tick": tick,
-          "steps": steps, "brr": brr, "rumble": rumble, "bubble": bubble}
+          "steps": steps, "brr": brr, "rumble": rumble, "bubble": bubble,
+          "swoosh": swoosh, "whoosh_short": whoosh_short, "impact": impact, "riser": riser, "cash": cash,
+          "flyby": flyby, "ui_pop": ui_pop, "wood_tick": wood_tick, "bell": bell}
 
 
 def render(events: list[tuple[float, str, float]], total: float, out_path: str, volume: float = 0.5) -> str:
     """events: (zaman_sn, ses_adı, şiddet 0-1)."""
-    buf = np.zeros(int(RATE * (total + 1.0)))
+    buf = np.zeros((int(RATE * (total + 3.0)), 2))
     cache: dict[str, np.ndarray] = {}
     for t0, name, gain in events:
         if name not in cache:
             raw = SOUNDS[name]()
+            if raw.ndim == 1:
+                raw = np.stack([raw, raw], axis=1)
+            k = min(len(raw) // 3, int(RATE * 0.35))  # kuyrukta yumuşak bitiş (kesik duyulmasın)
+            raw = raw.copy()
+            raw[-k:] *= np.linspace(1, 0, k)[:, None] ** 2
+            raw[: int(RATE * 0.002)] *= np.linspace(0, 1, int(RATE * 0.002))[:, None]
             cache[name] = raw / (np.max(np.abs(raw)) or 1.0)  # her ses aynı tepe seviyede
         snd = cache[name] * gain
         st = max(0, int(t0 * RATE))
@@ -174,9 +335,9 @@ def render(events: list[tuple[float, str, float]], total: float, out_path: str, 
         if en > st:
             buf[st:en] += snd[: en - st]
     peak = np.max(np.abs(buf)) or 1.0
-    buf = buf / peak * volume  # en yüksek efekt hep aynı netlikte
+    buf = np.tanh(buf / peak * 1.2) / np.tanh(1.2) * volume  # yumuşak sınırlayıcı
     with wave.open(out_path, "wb") as w:
-        w.setnchannels(1)
+        w.setnchannels(2)
         w.setsampwidth(2)
         w.setframerate(RATE)
         w.writeframes((buf[: int(RATE * total)] * 32767).astype(np.int16).tobytes())
@@ -193,7 +354,8 @@ def events_for(scenes, transitions: list[str]) -> list[tuple[float, str, float]]
         if i == 0:
             ev.append((0.05, "sparkle", 0.9))  # kanca: ilk saniyede dikkat çek
         elif transitions[i - 1] != "none":
-            ev.append((t - 0.2, "whoosh", 1.0))
+            pro = bool(getattr(sc, "graphics", None) or getattr(sc, "stock", None))
+            ev.append((t - 0.35, "swoosh" if pro else "whoosh", 1.0))
         cast = [{"name": c} if isinstance(c, str) else c for c in (sc.cast or [])]
         acts = {c.get("action") for c in cast}
         poses = {c.get("pose") for c in cast}
@@ -235,24 +397,30 @@ def events_for(scenes, transitions: list[str]) -> list[tuple[float, str, float]]
             at = t + float(g.get("at", 0.0))
             kind = g.get("type")
             if kind == "stamp":
-                ev.append((at + 0.18, "boing", 0.9))
+                ev.append((at - 0.75, "riser", 0.5))
+                ev.append((at + 0.16, "impact", 1.0))
             elif kind == "map":
-                ev.append((at + 0.4, "whoosh", 1.0))
-                ev.append((at + 0.4 + float(g.get("fly", 2.2)), "ding", 0.8))
+                ev.append((at + 0.3, "flyby", 0.9))
+                ev.append((at + 0.4 + float(g.get("fly", 2.2)), "bell", 0.6))
             elif kind == "counter":
                 dur = float(g.get("dur", 1.6))
-                for k in range(8):
-                    ev.append((at + dur * (k / 8) ** 0.6, "tick", 0.35))
-                ev.append((at + dur, "tada", 1.0))
+                ev.append((at - 0.2, "riser", 0.6))
+                for k in range(10):
+                    ev.append((at + dur * (k / 10) ** 0.6, "wood_tick", 0.45))
+                ev.append((at + dur, "cash", 1.0))
             elif kind == "list":
                 for k in range(len(g.get("items", []))):
-                    ev.append((at + k * float(g.get("gap", 0.5)), "pop", 0.8))
+                    ev.append((at + k * float(g.get("gap", 0.5)), "whoosh_short", 0.5))
+                    ev.append((at + k * float(g.get("gap", 0.5)) + 0.25, "ui_pop", 0.5))
+            elif kind == "tag":
+                ev.append((at, "whoosh_short", 0.6))
+                ev.append((at + 0.3, "cash" if "TL" in str(g.get("value", "")) else "ui_pop", 0.55))
             elif kind == "flag":
-                ev.append((at, "sparkle", 0.8))
+                ev.append((at, "sparkle", 0.7))
             elif kind == "cta":
-                ev.append((at, "chime", 0.9))
-            else:  # title, tag
-                ev.append((at, "pop", 0.7))
+                ev.append((at, "bell", 0.8))
+            else:  # title
+                ev.append((at, "ui_pop", 0.6))
         if i == n - 1:
             ev.append((t + max(0.0, sc.duration - 2.9), "chime", 1.0))  # "Takip et" kartı
         if len(ev) == before:

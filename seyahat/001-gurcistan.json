@@ -96,7 +96,7 @@
     },
     {
       "text": "Gidiş dönüş bilet, tarihe göre yaklaşık 5.000 ile 9.000 lira.",
-      "stock": "pixabay:4193|airplane window",
+      "stock": "pixabay:205873|airplane wing sea",
       "graphics": [
         {
           "type": "tag",
@@ -195,6 +195,7 @@
   "instagram": {
     "caption": "🇬🇪 Gürcistan'a sadece kimlikle git! Vize yok, uçuş 2 saat. 3 gecelik Tiflis tatili kişi başı ~15.000–33.000 TL (Aralık 2026). ⚠️ Seyahat sağlık sigortası 1 Ocak 2026'dan beri zorunlu. Fiyatlar tarihe göre değişir. Kaydet, sıradaki ülkeyi yorumlara yaz! 👇",
     "hashtags": [
+      "buradanoraya",
       "gürcistan",
       "tiflis",
       "seyahat",
@@ -213,5 +214,9 @@
     "https://www.enuygun.com/ucak-bileti/istanbul-tiflis-ista-tbsa/",
     "https://sakhva-travel.com/en/blog/tbilisi-prices-2026/",
     "Kur: 1 USD ≈ 51,4 TL, 1 USD ≈ 2,7 GEL (18 Aralık 2026)"
-  ]
+  ],
+  "transition": "wipe",
+  "progress_bar": true,
+  "music": "commons:File:SERGO.TEL - April - duduk-improvisation2.ogg",
+  "music_volume": 0.12
 }

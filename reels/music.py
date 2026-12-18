@@ -7,6 +7,7 @@ Aday listesi (search_candidates) seçim yapmak için başlık, süre, lisans ve 
 from __future__ import annotations
 
 import json
+import time
 import os
 import re
 import subprocess
@@ -22,10 +23,24 @@ CACHE = Path(os.environ.get("MUSIC_CACHE", ".cache/music"))
 OK_LICENSES = re.compile(r"^(public domain|pd|cc0|cc[- ]by(-sa)?[- ]?[0-9.]*)", re.I)
 
 
-def _get(url: str, timeout: int = 60) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+def _get(url: str, timeout: int = 60, tries: int = 5) -> bytes:
+    """Commons yoğunken 429 döner: artan beklemeyle tekrar dener, HTML hata sayfasını kabul etmez."""
+    for k in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                data = r.read()
+                ctype = r.headers.get("Content-Type", "")
+            if "api.php" not in url and ("text/html" in ctype or data[:15].lstrip().lower().startswith(b"<!doctype")):
+                raise OSError("HTML hata sayfası döndü")
+            time.sleep(1.0)
+            return data
+        except Exception as e:  # noqa: BLE001
+            if k == tries - 1:
+                raise
+            print(f"  Commons meşgul ({e}); {10 * (k + 1)} sn bekleniyor…")
+            time.sleep(10 * (k + 1))
+    raise OSError("ulaşılamadı")
 
 
 def _api(**params) -> dict:

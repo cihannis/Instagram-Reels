@@ -44,7 +44,8 @@ def _cropdetect(path: str, start: float) -> str:
 
 def render_scene(out: str, *, duration: float, stock_query: str | list | None, graphics: list, idx: int,
                  accent: str = "#FACC15", fallback: tuple[str, str] = ("#0F172A", "#1D4ED8"),
-                 shade: bool = True, darken: float = 0.12) -> str:
+                 shade: bool = True, darken: float = 0.12, wipe_in: bool = False, wipe_out: bool = False,
+                 progress: tuple[int, int] | None = None) -> str:
     dur = max(0.5, duration)
     queries = stock_query if isinstance(stock_query, list) else ([stock_query] if stock_query else [])
     clip = None
@@ -53,7 +54,10 @@ def render_scene(out: str, *, duration: float, stock_query: str | list | None, g
         if clip:
             break
 
-    spec = {"duration": dur, "fps": FPS, "elements": graphics or [], "accent": accent, "shade": shade}
+    spec = {"duration": dur, "fps": FPS, "elements": graphics or [], "accent": accent, "shade": shade,
+            "wipe": wipe_out, "wipe_in": wipe_in, "wipe_dir": 1}
+    if progress:
+        spec["progress"] = {"index": progress[0], "count": progress[1]}
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
         json.dump(spec, f, ensure_ascii=False)
         spec_path = f.name

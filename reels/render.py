@@ -79,6 +79,7 @@ class Project:
     instagram: dict = field(default_factory=dict)  # {"caption": ..., "hashtags": [...]} (videoya etkisi yok)
     transition: str = "fade"
     transition_duration: float = 0.35
+    progress_bar: bool = False
     characters: dict = field(default_factory=dict)  # ad -> {voice, style, look}
     base_dir: Path = field(default_factory=Path.cwd)
     dry_run: bool = False
@@ -140,7 +141,8 @@ def _gradient_png(spec: str, out: str) -> str:
     return out
 
 
-def _scene_clip(proj: Project, scene: Scene, idx: int, work: Path, extra: float = 0.0) -> str:
+def _scene_clip(proj: Project, scene: Scene, idx: int, work: Path, extra: float = 0.0,
+                wipe_in: bool = False, wipe_out: bool = False) -> str:
     out = str(work / f"scene_{idx:03d}.mp4")
     bg = scene.background.strip()
     frames = max(1, round((scene.duration + extra) * FPS))
@@ -149,7 +151,9 @@ def _scene_clip(proj: Project, scene: Scene, idx: int, work: Path, extra: float 
 
     if scene.stock or scene.graphics:
         return mograph.render_scene(out, duration=scene.duration + extra, stock_query=scene.stock,
-                                   graphics=scene.graphics, idx=idx, accent=proj.accent)
+                                   graphics=scene.graphics, idx=idx, accent=proj.accent,
+                                   wipe_in=wipe_in, wipe_out=wipe_out,
+                                   progress=(idx, len(proj.scenes)) if proj.progress_bar else None)
 
     if scene.setting or scene.cast:
         cast = []
@@ -508,10 +512,14 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
     # 2) Sahne videoları (paralel); geçiş için her sahne (sonuncusu hariç) biraz uzun çizilir
     T = proj.transition_duration
     trans = [(sc.transition or proj.transition) for sc in proj.scenes]
-    extras = [T if (i < len(proj.scenes) - 1 and trans[i] != "none") else 0.0 for i in range(len(proj.scenes))]
+    # "wipe": kod tabanlı perde geçişi; perde sahne içinde çizilir, kesme perdenin arkasında kalır
+    extras = [T if (i < len(proj.scenes) - 1 and trans[i] not in ("none", "wipe")) else 0.0 for i in range(len(proj.scenes))]
+    last = len(proj.scenes) - 1
     log(f"{len(proj.scenes)} sahne çiziliyor…")
     with ProcessPoolExecutor(max_workers=max(1, min(len(proj.scenes), os.cpu_count() or 2))) as ex:
-        futs = [ex.submit(_scene_clip, proj, sc, i, work_dir, extras[i]) for i, sc in enumerate(proj.scenes)]
+        futs = [ex.submit(_scene_clip, proj, sc, i, work_dir, extras[i],
+                          i > 0 and trans[i - 1] == "wipe", i < last and trans[i] == "wipe")
+                for i, sc in enumerate(proj.scenes)]
         clips = [f.result() for f in futs]
 
     # 3) Ses + altyazı + müzik
