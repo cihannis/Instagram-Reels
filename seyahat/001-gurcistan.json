@@ -6,47 +6,206 @@
   "caption_position": "bottom",
   "accent": "#FACC15",
   "scenes": [
-    {"text": "Gürcistan'a pasaportsuz, sadece kimlikle gidebileceğini biliyor muydun?",
-     "stock": ["tbilisi", "georgia country"],
-     "graphics": [{"type": "title", "text": "Gürcistan'a\n*sadece kimlikle!*", "y": 0.14, "size": 104, "at": 0.1},
-                  {"type": "flag", "emoji": "🇬🇪", "y": 0.42, "at": 0.6}]},
-    {"text": "Türk vatandaşları yeni tip çipli kimlikle, vizesiz olarak bir yıla kadar kalabiliyor.",
-     "stock": ["tbilisi old town", "tbilisi"],
-     "graphics": [{"type": "stamp", "text": "VİZESİZ", "sub": "1 yıla kadar kalış", "color": "#16A34A", "y": 0.3, "at": 0.5},
-                  {"type": "tag", "icon": "🪪", "label": "Gerekli belge", "value": "Yeni tip *çipli kimlik*", "y": 0.5, "at": 1.6}]},
-    {"text": "Ama dikkat! Ocak 2026'dan beri seyahat sağlık sigortası zorunlu.",
-     "stock": ["passport travel", "airport"],
-     "graphics": [{"type": "stamp", "text": "DİKKAT!", "color": "#DC2626", "y": 0.27, "at": 0.2, "rotate": 6},
-                  {"type": "tag", "icon": "🩺", "label": "1 Ocak 2026'dan beri", "value": "Sigorta *zorunlu*", "side": "right", "y": 0.47, "at": 1.4}]},
-    {"text": "İstanbul'dan Tiflis'e uçuş yaklaşık 2 saat 10 dakika.",
-     "stock": ["airplane flying", "airplane window"],
-     "graphics": [{"type": "map", "from": {"name": "İstanbul", "lon": 28.97, "lat": 41.01},
-                   "to": {"name": "Tiflis", "lon": 44.79, "lat": 41.72}, "highlight": "GEO",
-                   "info": "Uçuş: *~2 sa 10 dk*", "y": 0.16, "at": 0.1, "fly": 2.0}]},
-    {"text": "Gidiş dönüş bilet, tarihe göre yaklaşık 5.000 ile 9.000 lira.",
-     "stock": ["airport terminal", "airplane"],
-     "graphics": [{"type": "tag", "icon": "✈️", "label": "Gidiş-dönüş uçak bileti", "value": "*5.000 – 9.000 TL*", "y": 0.3, "at": 0.3}]},
-    {"text": "Pansiyon ya da üç yıldızlı otelde gecesi yaklaşık 2.000 ile 4.000 lira.",
-     "stock": ["hotel room", "tbilisi hotel"],
-     "graphics": [{"type": "tag", "icon": "🏨", "label": "Konaklama (gecelik)", "value": "*2.000 – 4.000 TL*", "side": "right", "y": 0.3, "at": 0.3}]},
-    {"text": "Yemek ve gezme dahil günlük harcama, kişi başı 1.500 ile 4.000 lira.",
-     "stock": ["georgian food", "khinkali", "restaurant food"],
-     "graphics": [{"type": "tag", "icon": "🥟", "label": "Günlük harcama (kişi başı)", "value": "*1.500 – 4.000 TL*", "y": 0.3, "at": 0.3}]},
-    {"text": "Yani üç gecelik bir Tiflis tatili, kişi başı yaklaşık 15.000 ile 33.000 lira!",
-     "stock": ["tbilisi night", "city night lights"],
-     "graphics": [{"type": "list", "y": 0.13, "at": 0.1, "gap": 0.3, "items": [
-                     {"icon": "✈️", "text": "Uçak", "value": "5–9 bin"},
-                     {"icon": "🏨", "text": "3 gece otel", "value": "6–12 bin"},
-                     {"icon": "🥟", "text": "Harcama", "value": "4,5–12 bin"}]},
-                  {"type": "counter", "label": "Toplam (kişi başı)", "from": 0, "to": 15000, "to2": 33000,
-                   "suffix": " TL", "note": "3 gece · Aralık 2026 fiyatları", "y": 0.44, "at": 1.4, "dur": 1.8}]},
-    {"text": "Sıradaki ülkeyi yorumlara yaz, bu videoyu kaydet!",
-     "stock": ["kazbegi", "georgia mountains", "caucasus mountains"],
-     "graphics": [{"type": "title", "text": "Sıradaki ülke?\n*Yorumlara yaz!*", "y": 0.42, "size": 96, "at": 0.1}]}
+    {
+      "text": "Gürcistan'a pasaportsuz, sadece kimlikle gidebileceğini biliyor muydun?",
+      "stock": "pixabay:110922",
+      "graphics": [
+        {
+          "type": "title",
+          "text": "Gürcistan'a\n*sadece kimlikle!*",
+          "y": 0.14,
+          "size": 104,
+          "at": 0.1
+        },
+        {
+          "type": "flag",
+          "emoji": "🇬🇪",
+          "y": 0.42,
+          "at": 0.6
+        }
+      ]
+    },
+    {
+      "text": "Türk vatandaşları yeni tip çipli kimlikle, vizesiz olarak bir yıla kadar kalabiliyor.",
+      "stock": "pixabay:358291",
+      "graphics": [
+        {
+          "type": "stamp",
+          "text": "VİZESİZ",
+          "sub": "1 yıla kadar kalış",
+          "color": "#16A34A",
+          "y": 0.3,
+          "at": 0.5
+        },
+        {
+          "type": "tag",
+          "icon": "🪪",
+          "label": "Gerekli belge",
+          "value": "Yeni tip *çipli kimlik*",
+          "y": 0.5,
+          "at": 1.6
+        }
+      ]
+    },
+    {
+      "text": "Ama dikkat! Ocak 2026'dan beri seyahat sağlık sigortası zorunlu.",
+      "stock": "pixabay:29806",
+      "graphics": [
+        {
+          "type": "stamp",
+          "text": "DİKKAT!",
+          "color": "#DC2626",
+          "y": 0.27,
+          "at": 0.2,
+          "rotate": 6
+        },
+        {
+          "type": "tag",
+          "icon": "🩺",
+          "label": "1 Ocak 2026'dan beri",
+          "value": "Sigorta *zorunlu*",
+          "side": "right",
+          "y": 0.47,
+          "at": 1.4
+        }
+      ]
+    },
+    {
+      "text": "İstanbul'dan Tiflis'e uçuş yaklaşık 2 saat 10 dakika.",
+      "stock": "pixabay:6522",
+      "graphics": [
+        {
+          "type": "map",
+          "from": {
+            "name": "İstanbul",
+            "lon": 28.97,
+            "lat": 41.01
+          },
+          "to": {
+            "name": "Tiflis",
+            "lon": 44.79,
+            "lat": 41.72
+          },
+          "highlight": "GEO",
+          "info": "Uçuş: *~2 sa 10 dk*",
+          "y": 0.16,
+          "at": 0.1,
+          "fly": 2.0
+        }
+      ]
+    },
+    {
+      "text": "Gidiş dönüş bilet, tarihe göre yaklaşık 5.000 ile 9.000 lira.",
+      "stock": "pixabay:4193",
+      "graphics": [
+        {
+          "type": "tag",
+          "icon": "✈️",
+          "label": "Gidiş-dönüş uçak bileti",
+          "value": "*5.000 – 9.000 TL*",
+          "y": 0.3,
+          "at": 0.3
+        }
+      ]
+    },
+    {
+      "text": "Pansiyon ya da üç yıldızlı otelde gecesi yaklaşık 2.000 ile 4.000 lira.",
+      "stock": "pixabay:135169",
+      "graphics": [
+        {
+          "type": "tag",
+          "icon": "🏨",
+          "label": "Konaklama (gecelik)",
+          "value": "*2.000 – 4.000 TL*",
+          "side": "right",
+          "y": 0.3,
+          "at": 0.3
+        }
+      ]
+    },
+    {
+      "text": "Yemek ve gezme dahil günlük harcama, kişi başı 1.500 ile 4.000 lira.",
+      "stock": "pixabay:3152",
+      "graphics": [
+        {
+          "type": "tag",
+          "icon": "🥟",
+          "label": "Günlük harcama (kişi başı)",
+          "value": "*1.500 – 4.000 TL*",
+          "y": 0.3,
+          "at": 0.3
+        }
+      ]
+    },
+    {
+      "text": "Yani üç gecelik bir Tiflis tatili, kişi başı yaklaşık 15.000 ile 33.000 lira!",
+      "stock": "pixabay:29395",
+      "graphics": [
+        {
+          "type": "list",
+          "y": 0.13,
+          "at": 0.1,
+          "gap": 0.3,
+          "items": [
+            {
+              "icon": "✈️",
+              "text": "Uçak",
+              "value": "5–9 bin"
+            },
+            {
+              "icon": "🏨",
+              "text": "3 gece otel",
+              "value": "6–12 bin"
+            },
+            {
+              "icon": "🥟",
+              "text": "Harcama",
+              "value": "4,5–12 bin"
+            }
+          ]
+        },
+        {
+          "type": "counter",
+          "label": "Toplam (kişi başı)",
+          "from": 0,
+          "to": 15000,
+          "to2": 33000,
+          "suffix": " TL",
+          "note": "3 gece · Aralık 2026 fiyatları",
+          "y": 0.44,
+          "at": 1.4,
+          "dur": 1.8
+        }
+      ]
+    },
+    {
+      "text": "Sıradaki ülkeyi yorumlara yaz, bu videoyu kaydet!",
+      "stock": "pixabay:41294",
+      "graphics": [
+        {
+          "type": "title",
+          "text": "Sıradaki ülke?\n*Yorumlara yaz!*",
+          "y": 0.42,
+          "size": 96,
+          "at": 0.1
+        }
+      ]
+    }
   ],
   "instagram": {
     "caption": "🇬🇪 Gürcistan'a sadece kimlikle git! Vize yok, uçuş 2 saat. 3 gecelik Tiflis tatili kişi başı ~15.000–33.000 TL (Aralık 2026). ⚠️ Seyahat sağlık sigortası 1 Ocak 2026'dan beri zorunlu. Fiyatlar tarihe göre değişir. Kaydet, sıradaki ülkeyi yorumlara yaz! 👇",
-    "hashtags": ["gürcistan", "tiflis", "seyahat", "gezi", "vizesizülkeler", "kimlikleseyahat", "yurtdışıtatil", "ucuztatil", "gezilecekyerler", "keşfet"]
+    "hashtags": [
+      "gürcistan",
+      "tiflis",
+      "seyahat",
+      "gezi",
+      "vizesizülkeler",
+      "kimlikleseyahat",
+      "yurtdışıtatil",
+      "ucuztatil",
+      "gezilecekyerler",
+      "keşfet"
+    ]
   },
   "kaynaklar": [
     "https://www.mfa.gov.tr/gurcistan-seyahat-edecek-turk-vatandaslarinin-dikkatine.tr.mfa",
