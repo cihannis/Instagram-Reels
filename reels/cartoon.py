@@ -38,7 +38,8 @@ DEFAULT_COLORS = {
 MOODS = ("happy", "neutral", "excited", "surprised", "sad", "angry", "sleepy")
 ACTIONS = ("idle", "jump", "walk_in", "walk_out", "dance", "shiver")
 POSES = ("idle", "wave", "cheer", "point")
-SETTINGS = ("meadow", "forest", "night", "beach", "city", "space", "room")
+SETTINGS = ("meadow", "forest", "night", "beach", "city", "space", "room", "underwater", "sunset", "kitchen",
+            "classroom", "lab")
 
 
 # =============== renk ve şekil yardımcıları ===============
@@ -134,7 +135,8 @@ def _shade3d(m_img: Image.Image, color, depth: float, rim_color, spec: float, ss
     fres = np.clip(1 - nz, 0, 1) ** 2 * np.clip(-nx * 0.6 + ny * 0.4 + 0.5, 0, 1)  # arka/alt kenar ışığı
     base = np.array(_rgb(color), np.float32) / 255.0
     rim = np.array(_rgb(rim_color), np.float32) / 255.0
-    rgb = base[None, None, :] * (0.48 + 0.62 * lam)[..., None]
+    flat = 0.48 + 0.62 * _LIGHT[2]  # kameraya bakan düz yüzey asıl rengini korusun
+    rgb = base[None, None, :] * ((0.48 + 0.62 * lam) * (0.97 / flat))[..., None]
     if sss:  # deri altı saçılma: gölgeler griye değil sıcak kırmızıya kayar
         rgb += ((1 - lam) * sss)[..., None] * np.array([0.30, 0.06, 0.02], np.float32)[None, None, :]
     rgb += fres[..., None] * rim[None, None, :] * 0.55
@@ -381,6 +383,107 @@ def background(setting: str, seed: int = 0) -> Image.Image:
             cx, cy, r = rnd.uniform(0, w), rnd.uniform(g + 80, h), rnd.uniform(40, 80)
             p.part(E(cx, cy, r, r * 0.35), "#475569", outline=None, depth=0.8)
 
+    elif setting == "underwater":
+        _vgrad(img, "#38BDF8", "#0C4A6E", 0, h)
+        for k in range(6):  # ışık huzmeleri
+            x = w * (0.1 + 0.17 * k)
+            ray = Image.new("L", (w, h), 0)
+            ImageDraw.Draw(ray).polygon([(x - 60, 0), (x + 60, 0), (x + 260, g), (x + 60, g)], fill=40)
+            ray = ray.filter(ImageFilter.GaussianBlur(30))
+            img.paste((224, 242, 254), (0, 0, w, h), ray)
+        p.part(_hills(w, g - 60, 35, 1.3, h), "#FDE68A", outline=None, depth=0.25)
+        for x, col in ((w * 0.08, "#F472B6"), (w * 0.9, "#FB923C"), (w * 0.75, "#A78BFA")):  # mercanlar
+            br = [RE(x + dx, g - 150 - abs(dx) * 0.4, 34, 150, dx / 300) for dx in (-90, 0, 90)]
+            p.part(Multi(*br), col, outline=_shade(col, 0.5), width=6, depth=0.6, ao=0.2)
+        for x in (w * 0.25, w * 0.6, w * 0.97):  # yosunlar
+            for k in range(3):
+                pts = [(x + k * 40 + 30 * math.sin(yy / 90.0), yy) for yy in range(int(g - 700 + k * 60), g + 20, 30)]
+                d.line(pts, fill="#15803D", width=26, joint="curve")
+        for _ in range(8):
+            cx, cy = rnd.uniform(0, w), rnd.uniform(g + 100, h)
+            p.part(E(cx, cy, rnd.uniform(60, 110), rnd.uniform(35, 55)), "#78716C", outline=None, depth=0.7)
+
+    elif setting == "sunset":
+        _vgrad(img, "#4C1D95", "#F97316", 0, int(g * 0.75))
+        _vgrad(img, "#F97316", "#FDBA74", int(g * 0.75), g - 80)
+        _paste_glow(img, 260, "#FDE68A", 0.9, w * 0.5, g * 0.72)
+        p.part(E(w * 0.5, g * 0.72, 220, 220), "#FDBA74", outline=None, depth=0.3, spec=0.1)
+        _vgrad(img, "#7C2D12", "#431407", g - 80, h)
+        for y in range(g - 60, h, 60):  # suda yansıma
+            ww = 300 * (1 - (y - g) / (h - g + 1)) + 60
+            d.line([(w * 0.5 - ww, y), (w * 0.5 + ww, y)], fill="#FDBA74", width=10)
+        for cx, cy, sc in ((w * 0.2, h * 0.18, 1.6), (w * 0.8, h * 0.28, 1.2)):
+            p.part(Multi(E(cx, cy, 160 * sc, 50 * sc), E(cx + 120 * sc, cy - 20 * sc, 110 * sc, 45 * sc)),
+                   "#F9A8D4", outline=None, depth=0.5, spec=0)
+        p.part(Poly([(0, g - 80), (w * 0.12, g - 260), (w * 0.24, g - 80)]), "#2E1065", outline=None, depth=0.2)
+        p.part(Poly([(w * 0.7, g - 80), (w * 0.86, g - 330), (w, g - 150), (w, g - 80)]), "#2E1065",
+               outline=None, depth=0.2)
+
+    elif setting == "kitchen":
+        _vgrad(img, "#ECFEFF", "#CFFAFE", 0, g)
+        for y in range(0, g, 160):
+            for x in range((y // 160) % 2 * 80, w, 160):
+                d.rectangle([x, y, x + 150, y + 150], fill="#E0F2FE", outline="#BAE6FD", width=6)
+        p.part(lambda dd, f, o, ww: dd.rounded_rectangle([w * 0.06, h * 0.06, w * 0.38, h * 0.62], 40, fill=f,
+                                                         outline=o, width=ww), "#F1F5F9", outline=_shade("#F1F5F9", 0.6),
+               width=10, depth=0.25, ao=0.3)  # buzdolabı
+        d.line([(w * 0.06, h * 0.25), (w * 0.38, h * 0.25)], fill="#94A3B8", width=10)
+        d.rounded_rectangle([w * 0.33, h * 0.12, w * 0.35, h * 0.2], 10, fill="#64748B")
+        d.rounded_rectangle([w * 0.33, h * 0.3, w * 0.35, h * 0.42], 10, fill="#64748B")
+        p.part(lambda dd, f, o, ww: dd.rounded_rectangle([w * 0.5, h * 0.08, w * 0.92, h * 0.3], 20, fill=f,
+                                                         outline=o, width=ww), "#7DD3FC", outline="#0E7490", width=20,
+               depth=0.15)
+        p.part(lambda dd, f, o, ww: dd.rectangle([w * 0.42, h * 0.5, w, h * 0.62], fill=f, outline=o, width=ww),
+               "#F59E0B", outline=_shade("#F59E0B", 0.5), width=8, depth=0.2, ao=0.3)  # tezgah
+        for x, col in ((w * 0.55, "#EF4444"), (w * 0.7, "#22C55E"), (w * 0.84, "#FACC15")):  # meyveler
+            p.part(E(x, h * 0.48, 55, 55), col, depth=1.0)
+        d.rectangle([0, g - 40, w, h], fill="#E5E7EB")
+        for y in range(g - 40, h, 180):
+            for x in range(((y - g) // 180) % 2 * 180, w, 360):
+                d.rectangle([x, y, x + 180, y + 180], fill="#9CA3AF")
+
+    elif setting == "classroom":
+        _vgrad(img, "#FEF3C7", "#FDE68A", 0, g)
+        p.part(lambda dd, f, o, ww: dd.rounded_rectangle([w * 0.08, h * 0.08, w * 0.92, h * 0.4], 30, fill=f,
+                                                         outline=o, width=ww), "#166534", outline="#92400E", width=36,
+               depth=0.12)
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 150)
+        d.text((w * 0.18, h * 0.13), "2 + 3 = 5", font=font, fill=(240, 253, 244))
+        d.text((w * 0.72, h * 0.25), "?", font=ImageFont.truetype(
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 260), fill=(254, 249, 195))
+        d.arc([w * 0.15, h * 0.26, w * 0.45, h * 0.38], 200, 340, fill=(240, 253, 244), width=14)
+        d.rectangle([w * 0.1, h * 0.4, w * 0.9, h * 0.415], fill="#92400E")
+        for x in (w * 0.05, w * 0.95):  # kitap rafı / saksı
+            p.part(lambda dd, f, o, ww, x=x: dd.rounded_rectangle([x - 90, g - 330, x + 90, g - 140], 30, fill=f,
+                                                                  outline=o, width=ww), "#EA580C", depth=0.5, ao=0.3)
+            p.part(Multi(E(x, g - 420, 120, 110), E(x - 80, g - 360, 80, 70), E(x + 80, g - 360, 80, 70)), "#16A34A",
+                   outline=_shade("#16A34A", 0.5), width=6, depth=0.6)
+        d.rectangle([0, g - 40, w, h], fill="#B45309")
+        for x in range(0, w, 220):
+            d.line([(x, g - 40), (x, h)], fill="#92400E", width=8)
+
+    elif setting == "lab":
+        _vgrad(img, "#E0E7FF", "#C7D2FE", 0, g)
+        for row, sy in enumerate((h * 0.24, h * 0.46)):  # raflar ve şişeler
+            d.rectangle([w * 0.04, sy, w * 0.96, sy + 30], fill="#64748B")
+            for k, col in enumerate(("#22C55E", "#3B82F6", "#EC4899", "#F59E0B")):
+                x = w * (0.15 + 0.235 * k)
+                f = 1.9
+                if (k + row) % 2:
+                    p.part(Multi(E(x, sy - 80 * f, 75 * f, 80 * f), lambda dd, ff, o, ww, x=x, sy=sy: dd.rectangle(
+                        [x - 25 * f, sy - 230 * f, x + 25 * f, sy - 140 * f], fill=ff, outline=o, width=ww)),
+                        "#E0F2FE", outline="#64748B", width=8, depth=0.5, spec=0.9)
+                    p.part(E(x, sy - 60 * f, 62 * f, 55 * f), col, outline=None, depth=0.6, spec=0.9)
+                else:
+                    p.part(Poly([(x - 30 * f, sy - 230 * f), (x + 30 * f, sy - 230 * f), (x + 85 * f, sy),
+                                 (x - 85 * f, sy)]), "#E0F2FE", outline="#64748B", width=8, depth=0.4, spec=0.9)
+                    p.part(Poly([(x - 55 * f, sy - 80 * f), (x + 55 * f, sy - 80 * f), (x + 82 * f, sy - 6),
+                                 (x - 82 * f, sy - 6)]), col, outline=None, depth=0.4, spec=0.9)
+        d.rectangle([0, g - 40, w, h], fill="#CBD5E1")
+        for y in range(g - 40, h, 160):
+            for x in range(0, w, 160):
+                d.rectangle([x, y, x + 156, y + 156], fill="#E2E8F0")
+
     else:  # room
         _vgrad(img, "#FEF3C7", "#FDE68A", 0, g)
         for x in range(0, w, 120):
@@ -409,8 +512,8 @@ def background(setting: str, seed: int = 0) -> Image.Image:
     mask = np.clip((GROUND_Y + 120 - yy) / 260, 0, 1) * 255
     img = Image.composite(far, img, Image.fromarray(np.repeat(mask, W, 1).astype(np.uint8), "L"))
     # ışık: güneş/ay yönünden sıcak/soğuk yumuşak aydınlatma
-    night = setting in ("night", "space")
-    lx, ly = (0.78 * W, 0.12 * H) if setting != "beach" else (0.2 * W, 0.12 * H)
+    night = setting in ("night", "space", "underwater")
+    lx, ly = {"beach": (0.2 * W, 0.12 * H), "sunset": (0.5 * W, 0.5 * H)}.get(setting, (0.78 * W, 0.12 * H))
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
     dist = np.sqrt(((xx - lx) / W) ** 2 + ((yy - ly) / H) ** 2)
     a = np.clip(1 - dist / 0.9, 0, 1) ** 2 * (40 if night else 55)
@@ -443,8 +546,8 @@ def _vignette() -> Image.Image:
 def _ambient(frame: Image.Image, setting: str, t: float, seed: int) -> None:
     """Hareketli arka plan katmanları: bulutlar, ışıldayan yıldızlar, ateş böcekleri."""
     rnd = random.Random(seed)
-    if setting in ("meadow", "forest", "beach", "city"):
-        for k in range(3):
+    if setting in ("meadow", "forest", "beach", "city", "sunset"):
+        for k in range(3 if setting != "sunset" else 1):
             spr = _cloud_sprite(seed * 10 + k)
             span = W + spr.width
             x = (rnd.uniform(0, span) + t * rnd.uniform(18, 35)) % span - spr.width
@@ -461,6 +564,23 @@ def _ambient(frame: Image.Image, setting: str, t: float, seed: int) -> None:
             if b > 0.85:
                 d.line([(x - 12, y), (x + 12, y)], fill=(255, 255, 255), width=2)
                 d.line([(x, y - 12), (x, y + 12)], fill=(255, 255, 255), width=2)
+    if setting == "underwater":
+        d = ImageDraw.Draw(frame)
+        for k in range(26):
+            x0, ph, r = rnd.uniform(0, W), rnd.uniform(0, 1), rnd.uniform(6, 22)
+            y = H - ((t * rnd.uniform(0.08, 0.16) + ph) % 1.0) * H
+            x = x0 + 14 * math.sin(t * 2 + k)
+            d.ellipse([x - r, y - r, x + r, y + r], outline=(224, 242, 254), width=3)
+            d.ellipse([x - r * 0.4, y - r * 0.6, x - r * 0.05, y - r * 0.25], fill=(255, 255, 255))
+        rnd2 = random.Random(seed + 5)
+        for k in range(3):  # yüzen balıklar
+            yy = rnd2.uniform(300, 900)
+            sp = rnd2.uniform(60, 110)
+            x = (rnd2.uniform(0, W + 200) + t * sp) % (W + 200) - 100
+            col = rnd2.choice([(250, 204, 21), (251, 113, 133), (56, 189, 248)])
+            d.ellipse([x - 40, yy - 22, x + 40, yy + 22], fill=col, outline=OL, width=3)
+            d.polygon([(x - 38, yy), (x - 70, yy - 22), (x - 70, yy + 22)], fill=col, outline=OL, width=3)
+            d.ellipse([x + 18, yy - 9, x + 28, yy + 1], fill=OL)
     if setting in ("night", "forest"):
         gl = _glow(14, "#FDE68A", 1.0)
         for k in range(12):
@@ -1077,7 +1197,7 @@ def _arms_for(pose: str, f: int, talking: bool, t: float, i: int) -> tuple[int, 
 
 def render_scene(out: str, *, duration: float, audio: str, setting: str, cast: list[dict],
                  speaker: str | None, props: list[str], seed: int, fake_audio: bool = False,
-                 extra: float = 0.0) -> str:
+                 extra: float = 0.0, objects: list | None = None, card: dict | None = None) -> str:
     """`cast` öğeleri: {name, kind, color, accessory, mood, action, pose}.
 
     `extra`: sahne geçişi için sona eklenecek ek süre (karakterler hareket etmeye devam eder).
@@ -1103,7 +1223,7 @@ def render_scene(out: str, *, duration: float, audio: str, setting: str, cast: l
          "-crf", "19", "-pix_fmt", "yuv420p", out],
         stdin=subprocess.PIPE)
     assert proc.stdin
-    night = setting in ("night", "space")
+    night = setting in ("night", "space", "underwater")
     zoom_amt = 0.09
     for f in range(frames):
         t = f / FPS
@@ -1192,6 +1312,9 @@ def render_scene(out: str, *, duration: float, audio: str, setting: str, cast: l
             frame.paste(spr, (int(sx - spr.width / 2),
                               int(gy + 6 * z - spr.height - lift * z - (spr.height - sh) / 2)), spr)
         draw_props(frame, props, t, duration, seed)
+        if objects or card:
+            from .objects import draw_objects
+            draw_objects(frame, objects or [], card, t, duration)
         frame.paste((10, 8, 30), (0, 0, W, H), vig)
         proc.stdin.write(frame.tobytes())
     proc.stdin.close()

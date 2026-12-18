@@ -11,6 +11,10 @@ on:
         description: "Test: Gemini kullanmadan sessiz üret"
         type: boolean
         default: false
+      hizalama_testi:
+        description: "Test: Gemini kullanmadan altyazı-ses hizalamasını dene (espeak-ng)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -25,8 +29,30 @@ jobs:
       - name: Kurulum
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q ffmpeg fonts-dejavu-core
-          pip install -q -r requirements.txt
+          sudo apt-get install -y -q ffmpeg fonts-dejavu-core espeak-ng
+          pip install -q -r requirements.txt faster-whisper
+
+      - name: Whisper modelini geri yükle
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-small-v1
+
+      - name: Hizalama testi
+        if: inputs.hizalama_testi
+        run: |
+          espeak-ng -v tr -s 150 -w /tmp/t.wav "Gökyüzü neden mavi? Güneşin beyaz ışığı aslında yedi renkten oluşur. Mavi ışık havada her yöne saçılır."
+          python - <<'PY'
+          from reels import align
+          words = "Gökyüzü neden mavi? Güneşin beyaz ışığı aslında yedi renkten oluşur. Mavi ışık havada her yöne saçılır.".split()
+          hyp = align.transcribe("/tmp/t.wav", " ".join(words))
+          print("Whisper:", hyp)
+          times = align.align(words, hyp)
+          assert times, "hizalama başarısız"
+          for w, (a, b) in zip(words, times):
+              print(f"{a:6.2f}-{b:6.2f}  {w}")
+          print("Sınırlar:", align.scene_boundaries([words[:3], words[3:10], words[10:]], times))
+          PY
 
       - name: Seslendirme önbelleğini geri yükle
         uses: actions/cache/restore@v4
@@ -36,6 +62,7 @@ jobs:
           restore-keys: tts-
 
       - name: Video üret
+        if: ${{ !inputs.hizalama_testi }}
         env:
           PYTHONUNBUFFERED: "1"
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -63,6 +90,7 @@ jobs:
           key: tts-${{ github.run_id }}
 
       - name: Videoyu MP4 olarak yayınla (Releases)
+        if: ${{ !inputs.hizalama_testi }}
         env:
           GH_TOKEN: ${{ github.token }}
           SENARYO: ${{ inputs.senaryo }}
@@ -72,5 +100,5 @@ jobs:
           tag="video-${{ github.run_number }}"
           title="$name #${{ github.run_number }}"
           if [ "$SESSIZ" = "true" ]; then title="TEST $title"; fi
-          gh release create "$tag" output/*.mp4 \
+          gh release create "$tag" output/*.mp4 output/*_kapak.png \
             --target "${{ github.sha }}" --title "$title" --notes-file notes.md

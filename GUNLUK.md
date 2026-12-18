@@ -11,6 +11,10 @@ Her gün bir "Can Merak Ediyor" bölümü üretilir ve videosu sohbete gönderil
    - Bilgiler **doğru** ve çocuk diliyle; bir "vay be" anı, sonda bir yan soru ile ikinci bir şaşırtma.
    - Son sahne: yorumlara soru yazma çağrısı.
    - Mekân, duygu, hareket, poz, efekt ve geçişleri çeşitlendir; aynı mekânı 3 sahneden fazla kullanma.
+   - Video **60 sn'yi geçmez** (`max_duration: 62`); dry-run süresi 45–55 sn olmalı.
+   - En az 4 sahnede konuyu gösteren **nesne** (`objects`, bkz. `reels/objects.py`), en az 2 **bilgi kartı**
+     (`card`, en fazla 3 kelime, BÜYÜK harf: "7 RENK!"). Nesne yoksa en yakın olanı seç (sun, earth, lightbulb…).
+   - Mekânlar: meadow, forest, night, beach, city, space, room, underwater, sunset, kitchen, classroom, lab.
    - `instagram.caption` (emoji'li, kısa) ve 8–12 `hashtags`.
 4. `python -m reels make bolumler/NNN-….json --dry-run -o output/test.mp4` ile dene, bir kareye bak.
 5. `konular.md`'de konuyu `[x]` yap, dosya yolunu yaz; commit + push.
@@ -20,4 +24,6 @@ Her gün bir "Can Merak Ediyor" bölümü üretilir ve videosu sohbete gönderil
    başka hata ise düzelt.
 8. Release'teki MP4'ü indir (`gh api repos/.../releases/tags/video-N`, sonra
    `gh api -H 'Accept: application/octet-stream' repos/.../releases/assets/ID > output/…mp4`),
-   sohbete gönder; mesajda Instagram açıklamasını ve etiketleri kopyalanabilir şekilde ver.
+   kapağı da (`…_kapak.png`) indir; ikisini sohbete gönder; mesajda Instagram açıklamasını ve etiketleri kopyalanabilir şekilde ver.
+
+Kanal bilgisi `kanal.json`'da (seri adı, `@kullanıcı adı`). Kullanıcı adı boşsa videoda sadece seri adı görünür.

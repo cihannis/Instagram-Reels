@@ -14,7 +14,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from . import cartoon, tts
+from . import align, brand, cartoon, sfx, tts
 
 W, H, FPS = 1080, 1920, 30
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
@@ -34,9 +34,12 @@ class Scene:
     setting: str | None = None  # ücretsiz çizgi film: meadow, forest, night, beach, city, space, room
     cast: list = field(default_factory=list)  # sahnedeki karakter adları
     props: list = field(default_factory=list)  # star, shooting_star, sparkles, hearts, rain, snow, confetti
+    objects: list = field(default_factory=list)  # konu nesneleri: [{"type": "octopus", "pos": "center", ...}]
+    card: dict | None = None  # bilgi kartı: {"text": "3 KALP!", "sub": "Ahtapotun", "at": 0.5}
     transition: str | None = None  # sonraki sahneye geçiş: fade, circleopen, slideleft, wipeleft, none …
     audio: str = ""
     duration: float = 0.0
+    words: list | None = None  # Whisper'dan kelime zamanları (sahne başına göre), JSON'da verilmez
 
 
 @dataclass
@@ -58,6 +61,9 @@ class Project:
     tts_mode: str = "per_scene"  # per_scene | single (tüm video tek istek: ücretsiz kota dostu)
     karaoke: bool = True  # altyazıda kelimeler söylendikçe renklenir
     max_duration: float = 62.0  # aşılırsa ses en fazla %15 hızlandırılır
+    brand: bool = True  # köşe logosu, kullanıcı adı, "Takip et" kartı, kapak
+    sound_effects: bool = True
+    sfx_volume: float = 0.28
     instagram: dict = field(default_factory=dict)  # {"caption": ..., "hashtags": [...]} (videoya etkisi yok)
     transition: str = "fade"
     transition_duration: float = 0.35
@@ -145,7 +151,8 @@ def _scene_clip(proj: Project, scene: Scene, idx: int, work: Path, extra: float 
         return cartoon.render_scene(out, duration=scene.duration, audio=scene.audio,
                                     setting=scene.setting or "meadow", cast=cast,
                                     speaker=scene.speaker, props=scene.props, seed=idx * 7 + 1,
-                                    fake_audio=proj.dry_run, extra=extra)
+                                    fake_audio=proj.dry_run, extra=extra, objects=scene.objects,
+                                    card=scene.card)
 
     if bg.startswith("#") or bg.startswith("gradient:"):
         png = _gradient_png(bg.removeprefix("gradient:"), str(work / f"bg_{idx:03d}.png"))
@@ -242,6 +249,27 @@ def build_ass(proj: Project, out: str) -> str:
     for sc in proj.scenes:
         speech = sc.duration - proj.pause
         chunks = _chunks(sc.caption or sc.text, proj.words_per_caption)
+        timed = sc.words if (sc.words and not sc.caption and len(sc.words) == len(sc.text.split())) else None
+        if timed:  # gerçek kelime zamanları (Whisper)
+            wi = 0
+            for ci, c in enumerate(chunks):
+                ws = c.split()
+                wt = timed[wi: wi + len(ws)]
+                start = wt[0][0]
+                end = timed[wi + len(ws)][0] if wi + len(ws) < len(timed) else min(speech + proj.pause, wt[-1][1] + 0.35)
+                if proj.karaoke:
+                    parts, cur = [], start
+                    for w, (ws_, we_) in zip(ws, wt):
+                        nxt = max(we_, cur + 0.05)
+                        parts.append(f"{{\\kf{max(1, int((nxt - cur) * 100))}}}{_esc(w)}")
+                        cur = nxt
+                    body = " ".join(parts)
+                else:
+                    body = _esc(c)
+                lines.append(f"Dialogue: 0,{_ts(t + start)},{_ts(t + max(end, start + 0.2))},Caption,,0,0,0,,{pop}{body}")
+                wi += len(ws)
+            t += sc.duration
+            continue
         total = sum(len(c) + 3 for c in chunks)
         ct = t
         for c in chunks:
@@ -322,7 +350,23 @@ def _single_request_tts(proj: Project, synth, cache_dir: str, work_dir: Path, vo
     else:
         log("Seslendirme önbellekten")
     outs = [str(work_dir / f"voice_{i:03d}.wav") for i in range(len(proj.scenes))]
-    tts.split_on_silences(full, [len(sc.text) + 8 for sc in proj.scenes], outs)
+    words = [sc.text.split() for sc in proj.scenes]
+    times = None
+    if not dry_run:
+        log("Whisper ile kelime zamanları bulunuyor…")
+        hyp = align.transcribe(full, " ".join(sc.text for sc in proj.scenes))
+        times = align.align([w for ws in words for w in ws], hyp) if hyp else None
+    if times:
+        cuts = align.scene_boundaries(words, times)
+        tts.split_at(full, cuts, outs)
+        starts = [0.0] + cuts
+        idx = 0
+        for k, sc in enumerate(proj.scenes):
+            sc.words = [(s - starts[k], e - starts[k]) for s, e in times[idx: idx + len(words[k])]]
+            idx += len(words[k])
+        log(f"  Hizalama tamam: sahne sınırları {', '.join(f'{c:.1f}' for c in cuts)} sn")
+    else:
+        tts.split_on_silences(full, [len(sc.text) + 8 for sc in proj.scenes], outs)
     for sc, o in zip(proj.scenes, outs):
         sc.audio = o
 
@@ -358,6 +402,10 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
                 synth(sc.text, sc.audio, voice=voice, style=style, model=proj.model)
             else:
                 log(f"[{i}/{len(proj.scenes)}] Ses önbellekten{who}: {sc.text[:50]}…")
+        if not dry_run:
+            for sc in proj.scenes:
+                hyp = align.transcribe(sc.audio, sc.text)
+                sc.words = align.align(sc.text.split(), hyp) if hyp else None
     for sc in proj.scenes:
         sc.duration = tts.wav_duration(sc.audio) + proj.pause
 
@@ -372,6 +420,8 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
                 run(["ffmpeg", "-y", "-i", sc.audio, "-filter:a", f"atempo={factor:.4f}", fast])
                 sc.audio = fast
                 sc.duration = tts.wav_duration(fast) + proj.pause
+                if sc.words:
+                    sc.words = [(a / factor, b / factor) for a, b in sc.words]
         else:
             log(f"UYARI: video {total:.1f}s, sınır {proj.max_duration:.0f}s. Metni kısaltın.")
 
@@ -390,11 +440,23 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
     total = sum(s.duration for s in proj.scenes)
     sub_filter = f"subtitles=filename='{ass}':fontsdir='{proj.resolve(proj.fonts_dir)}'"
 
+    channel = brand.load_channel(proj.base_dir)
     cmd = ["ffmpeg", "-y"]
     for c in clips:
         cmd += ["-i", c]
     na = len(clips)
     cmd += ["-i", narration]
+    nxt = na + 1
+    sfx_idx = ov_idx = ec_idx = None
+    if proj.sound_effects:
+        sfx_wav = sfx.render(sfx.events_for(proj.scenes, trans), total, str(work_dir / "sfx.wav"), proj.sfx_volume)
+        cmd += ["-i", sfx_wav]
+        sfx_idx, nxt = nxt, nxt + 1
+    if proj.brand:
+        ov = brand.overlay(channel, str(work_dir / "overlay.png"))
+        ec = brand.endcard(channel, str(work_dir / "endcard.png"))
+        cmd += ["-loop", "1", "-t", f"{total:.3f}", "-i", ov, "-loop", "1", "-t", f"{total:.3f}", "-i", ec]
+        ov_idx, ec_idx, nxt = nxt, nxt + 1, nxt + 2
     vparts, prev, offset = [], "[0:v]", 0.0
     for i in range(1, len(clips)):
         offset += proj.scenes[i - 1].duration
@@ -404,20 +466,36 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
         else:
             vparts.append(f"{prev}[{i}:v]concat=n=2:v=1:a=0{lab}")
         prev = lab
+    if proj.brand:
+        ec_start = max(0.0, total - min(3.0, proj.scenes[-1].duration))
+        vparts.append(f"{prev}[{ov_idx}:v]overlay=0:0[vb]")
+        vparts.append(f"[{ec_idx}:v]format=rgba,fade=t=in:st={ec_start:.2f}:d=0.35:alpha=1[ecf]")
+        vparts.append(f"[vb][ecf]overlay=0:0:enable='gte(t,{ec_start:.2f})'[vc]")
+        prev = "[vc]"
     vchain = (";".join(vparts) + ";") if vparts else ""
     vfilter = f"{vchain}{prev}{sub_filter},fade=t=in:st=0:d=0.25,fade=t=out:st={max(0, total - 0.4):.2f}:d=0.4[v]"
+    amix_in = [f"[{na}:a]"]
+    if sfx_idx is not None:
+        amix_in.append(f"[{sfx_idx}:a]")
+    apre = ""
     if proj.music:
         cmd += ["-stream_loop", "-1", "-i", proj.resolve(proj.music)]
         fade = max(0.0, total - 1.5)
-        afilter = (f"[{na + 1}:a]volume={proj.music_volume},afade=t=out:st={fade:.2f}:d=1.5[m];"
-                   f"[{na}:a][m]amix=inputs=2:duration=first:normalize=0[a]")
+        apre = f"[{nxt}:a]volume={proj.music_volume},afade=t=out:st={fade:.2f}:d=1.5[m];"
+        amix_in.append("[m]")
+    if len(amix_in) > 1:
+        afilter = f"{apre}{''.join(amix_in)}amix=inputs={len(amix_in)}:duration=first:normalize=0[a]"
     else:
-        afilter = f"[{na}:a]anull[a]"
+        afilter = f"{amix_in[0]}anull[a]"
     cmd += ["-filter_complex", f"{vfilter};{afilter}",
             "-map", "[v]", "-map", "[a]", "-t", f"{total:.3f}",
             "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
             "-profile:v", "high", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
             "-movflags", "+faststart", output]
+    if proj.brand:
+        cover_path = str(Path(output).with_suffix("")) + "_kapak.png"
+        brand.cover(proj, channel, cover_path)
+        log(f"Kapak: {cover_path}")
     log("Final video oluşturuluyor…")
     run(cmd)
     if not keep_work:

@@ -99,6 +99,24 @@ Gemini TTS ücretsiz katmanında dakikalık ve günlük istek sınırı çok dü
 ile tüm video **tek istekte** seslendirilir (en fazla 2 farklı ses, ör. anlatıcı + bir karakter),
 ses sessizlik aralarından sahnelere bölünür. Varsayılan `per_scene` her sahne için ayrı istek atar.
 
+### Konu nesneleri ve bilgi kartları
+Sahneye `"objects": [{"type": "rainbow", "pos": "center", "size": 0.9, "anim": "float", "at": 0.4}]`
+ve `"card": {"text": "7 RENK!", "sub": "Güneş ışığında", "at": 0.6}` eklenebilir.
+Nesneler: octopus, bee, honey, volcano, moon_phases, rainbow, earth, heart, snowflake, storm_cloud,
+fish, magnet, sun, question, lightbulb. Konumlar: center, left, right, top, low_left, low_right.
+Hareketler: float, pulse, spin, shake, flash.
+
+### Marka, ses efektleri, kapak
+- `kanal.json`: `series` (köşedeki rozet), `username` (rozet altında `@ad`; sonda "TAKİP ET!" kartı), `tagline`.
+- Geçişlerde "whoosh", zıplamada "boing", nesne/kartlarda "pop" gibi efektler otomatik eklenir
+  (`"sound_effects": false` ile kapatılır, `sfx_volume` ile ayarlanır).
+- Her videonun yanında `<ad>_kapak.png` (1080x1920 kapak) üretilir. `"brand": false` hepsini kapatır.
+
+### Altyazı-ses hizalaması
+Gerçek seslendirmede faster-whisper (`WHISPER_MODEL`, varsayılan `small`) kelime zamanlarını bulur;
+karaoke altyazı sesle tam eşleşir. Bulunamazsa sessizliklere göre bölmeye döner.
+İş akışındaki "hizalama_testi" seçeneği Gemini kotası harcamadan bunu dener.
+
 ### Maliyet
 
 - **Görüntü:** tamamen yerel, ücretsiz.

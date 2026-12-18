@@ -155,3 +155,18 @@ def split_on_silences(wav_path: str, weights: list[float], out_paths: list[str],
             o.setparams(params)
             o.writeframes(seg.tobytes())
     return out_paths
+
+
+def split_at(wav_path: str, cuts: list[float], out_paths: list[str]) -> list[str]:
+    """Sesi verilen zamanlardan (saniye) böler."""
+    with wave.open(wav_path, "rb") as w:
+        params = w.getparams()
+        data = w.readframes(w.getnframes())
+    rate, bpf = params.framerate, params.sampwidth * params.nchannels
+    n = len(data) // bpf
+    edges = [0] + [min(n, max(0, int(c * rate))) for c in cuts] + [n]
+    for k, out in enumerate(out_paths):
+        with wave.open(out, "wb") as o:
+            o.setparams(params)
+            o.writeframes(data[edges[k] * bpf: edges[k + 1] * bpf])
+    return out_paths
