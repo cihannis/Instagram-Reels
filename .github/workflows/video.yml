@@ -23,6 +23,10 @@ on:
         description: "Wan 2.2 klipleri: | ile ayrılmış İngilizce istemler; FOTO_URL :: istem fotoğrafı canlandırır (doluysa sadece klip üretir)"
         default: ""
         required: false
+      wan_onbellek:
+        description: "Önbellekteki 3D klipleri yayınla (video üretmez)"
+        type: boolean
+        default: false
       hizalama_debug:
         description: "Hata ayıklama: yalnızca seslendirme + Whisper hizalamasını loga yaz (video üretmez)"
         type: boolean
@@ -91,6 +95,20 @@ jobs:
           path: .cache/wan
           key: wan-${{ github.run_id }}
           restore-keys: wan-
+
+      - name: Önbellekteki 3D klipleri yayınla
+        if: inputs.wan_onbellek
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la .cache/wan || exit 1
+          TAG="onbellek-${{ github.run_number }}"
+          for k in 1 2 3 4 5; do
+            gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "${{ github.sha }}" \
+              --title "3D klip önbelleği #${{ github.run_number }}" --notes "önbellek" --prerelease || true
+            gh release upload "$TAG" .cache/wan/* --clobber && break
+            sleep $((k * 10))
+          done
 
       - name: Stok aday sayfası
         if: inputs.stok_aday != ''
@@ -197,7 +215,7 @@ jobs:
           restore-keys: tts-
 
       - name: Video üret
-        if: ${{ !inputs.hizalama_testi && inputs.stok_aday == '' && inputs.muzik_aday == '' && inputs.wan_klip == '' }}
+        if: ${{ !inputs.hizalama_testi && inputs.stok_aday == '' && inputs.muzik_aday == '' && inputs.wan_klip == '' && !inputs.wan_onbellek }}
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           PYTHONUNBUFFERED: "1"
@@ -239,7 +257,7 @@ jobs:
           key: wan-${{ github.run_id }}
 
       - name: Videoyu MP4 olarak yayınla (Releases)
-        if: ${{ !inputs.hizalama_testi && inputs.stok_aday == '' && inputs.muzik_aday == '' && inputs.wan_klip == '' }}
+        if: ${{ !inputs.hizalama_testi && inputs.stok_aday == '' && inputs.muzik_aday == '' && inputs.wan_klip == '' && !inputs.wan_onbellek }}
         env:
           GH_TOKEN: ${{ github.token }}
           SENARYO: ${{ inputs.senaryo }}
