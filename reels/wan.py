@@ -294,3 +294,27 @@ def generate(prompt: str, out: str, seconds: float = 3.0, portrait: bool = True,
         except Exception as e:  # noqa: BLE001
             _log(f"{sp}: hata: {type(e).__name__}: {str(e)[:400]}")
     return None
+
+
+LIPSYNC_SPACES = ["fffiloni/LatentSync"]  # LatentSync (ByteDance, Apache 2.0); çağrı başına 180 sn ZeroGPU
+
+
+def lipsync(video: str, audio: str, out: str) -> str | None:
+    """Videodaki ağzı sese göre yeniden çizer (LatentSync). Girdi: en fazla ~8 sn ses."""
+    from gradio_client import Client, handle_file
+
+    token = os.environ.get("HF_TOKEN") or None
+    for sp in LIPSYNC_SPACES:
+        try:
+            t0 = time.time()
+            client = Client(sp, token=token, verbose=False) if token else Client(sp, verbose=False)
+            res = client.predict({"video": handle_file(video)}, handle_file(audio), api_name="/generate_lip_sync_video")
+            f = _find_file(res, (".mp4", ".webm", ".mov"))
+            if not f:
+                _log(f"{sp}: sonuçta video yok: {str(res)[:300]}"); continue
+            shutil.copy(f, out)
+            _log(f"{sp}: dudak senkronu tamam ({time.time() - t0:.0f} sn) -> {out}")
+            return out
+        except Exception as e:  # noqa: BLE001
+            _log(f"{sp}: dudak senkronu hatası: {type(e).__name__}: {str(e)[:400]}")
+    return None

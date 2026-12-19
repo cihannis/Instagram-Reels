@@ -102,6 +102,8 @@ def _bg_filter(clip: str, dur: float, idx: int, darken: float, src_in: str = "[0
     """Bir stok klibi dikey kaplayan, hafif kayan arka plan filtresi (girdi argümanları, filtre)."""
     src_d = _probe_duration(clip)
     start = max(0.0, min(src_d - dur, src_d * 0.15)) if src_d > dur else 0.0
+    if "/.cache/wan/" in clip or clip.startswith(".cache/wan/"):
+        start = 0.0  # yapay zekâ klipleri baştan oynar (dudak senkronu sesle hizalı kalsın)
     d = 1 if idx % 2 == 0 else -1
     crop0 = _cropdetect(clip, start)
     args = ["-ss", f"{start:.2f}", "-stream_loop", "-1", "-i", clip]

@@ -542,6 +542,38 @@ def _ai_clips(proj: Project, log=print) -> None:
             else:
                 log(f"  3D klip önbellekten: {key}")
             clips.append("file:" + str(mp4.resolve()))
+            if spec.get("lipsync"):
+                sc._lipsync = len(clips) - 1  # sesten sonra bu klibe dudak senkronu uygulanacak
+        sc.stock = {"clips": clips} if len(clips) > 1 else clips[0]
+
+
+def _lipsync(proj: Project, log=print) -> None:
+    """"lipsync": true işaretli yapay zekâ klibinin ağzını sahnenin sesine göre yeniden çizer (LatentSync).
+    Önbellekli; başarısızsa (kota) klip olduğu gibi kalır, video yine üretilir."""
+    import hashlib
+    from . import wan
+    cache = Path(os.environ.get("WAN_CACHE", ".cache/wan"))
+    for sc in proj.scenes:
+        k = getattr(sc, "_lipsync", None)
+        if k is None or not sc.audio:
+            continue
+        clips = sc.stock["clips"] if isinstance(sc.stock, dict) else [sc.stock]
+        src = clips[k][5:]
+        dur = min(8.0, tts.wav_duration(sc.audio))
+        key = hashlib.sha1((Path(src).name + "|" + hashlib.sha1(open(sc.audio, "rb").read()).hexdigest()).encode()).hexdigest()[:16]
+        out = cache / f"{key}_ls.mp4"
+        if not out.exists():
+            log(f"  Dudak senkronu: {sc.speaker or ''} — {sc.text[:40]}…")
+            vin, ain = str(cache / f"{key}_in.mp4"), str(cache / f"{key}_in.wav")
+            # klibi ses süresine uydur (gerekirse ileri-geri oynatarak uzat), 25 fps
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", src, "-filter_complex",
+                            "[0:v]split[a][b];[b]reverse[r];[a][r]concat=n=2:v=1,fps=25,loop=3:size=400[v]", "-map", "[v]",
+                            "-t", f"{dur:.2f}", "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", vin], check=True)
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", sc.audio, "-t", f"{dur:.2f}", "-ac", "1", "-ar", "16000", ain], check=True)
+            if not wan.lipsync(vin, ain, str(out)):
+                log("  Dudak senkronu yapılamadı (kota?), klip olduğu gibi kullanılıyor.")
+                continue
+        clips[k] = "file:" + str(out.resolve())
         sc.stock = {"clips": clips} if len(clips) > 1 else clips[0]
 
 
@@ -609,6 +641,7 @@ def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: boo
     extras = [T if (i < len(proj.scenes) - 1 and trans[i] not in ("none", "wipe")) else 0.0 for i in range(len(proj.scenes))]
     last = len(proj.scenes) - 1
     channel = brand.load_channel(proj.base_dir)
+    _lipsync(proj, log)
     _resolve_on(proj)
     _add_social(proj, channel)
     log(f"{len(proj.scenes)} sahne çiziliyor…")
