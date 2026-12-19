@@ -63,6 +63,28 @@ def commons_photo(query: str) -> dict | None:
     return None
 
 
+def prepare_image(src: str, portrait: bool = True) -> str:
+    """URL'yi kendi User-Agent'ımızla indirir (Wikimedia, Space sunucularına 403 veriyor) ve 9:16 kırpar."""
+    import tempfile
+    import urllib.request
+    from PIL import Image
+    path = src
+    if src.startswith("http"):
+        req = urllib.request.Request(src, headers={"User-Agent": "reels-render/1.0 (stock image fetch)"})
+        data = urllib.request.urlopen(req, timeout=60).read()
+        path = tempfile.NamedTemporaryFile(suffix=".jpg", delete=False).name
+        open(path, "wb").write(data)
+    im = Image.open(path).convert("RGB")
+    if portrait:
+        w, h = im.size
+        tw = min(w, int(h * 9 / 16))
+        th = min(h, int(tw * 16 / 9))
+        im = im.crop(((w - tw) // 2, (h - th) // 2, (w - tw) // 2 + tw, (h - th) // 2 + th)).resize((720, 1280), Image.LANCZOS)
+    out = tempfile.NamedTemporaryFile(suffix=".jpg", delete=False).name
+    im.save(out, quality=94)
+    return out
+
+
 def _pick_endpoint(api: dict):
     """Metin istemi alan video uç noktasını seçer: (ad, parametre listesi)."""
     best = None
@@ -135,7 +157,7 @@ def generate(prompt: str, out: str, seconds: float = 3.0, portrait: bool = True,
     image (yol ya da URL) verilirse fotoğraf canlandırılır (I2V)."""
     from gradio_client import Client, handle_file
 
-    img = handle_file(image) if image else None
+    img = handle_file(prepare_image(image, portrait)) if image else None
     if image and not spaces:
         spaces = I2V_SPACES
 
