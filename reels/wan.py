@@ -264,7 +264,10 @@ def generate(prompt: str, out: str, seconds: float = 3.0, portrait: bool = True,
     image (yol ya da URL) verilirse fotoğraf canlandırılır (I2V)."""
     from gradio_client import Client, handle_file
 
-    img = handle_file(prepare_image(image, portrait)) if image else None
+    try:
+        img = handle_file(prepare_image(image, portrait)) if image else None
+    except Exception as e:  # noqa: BLE001
+        _log(f"görsel hazırlanamadı: {e}"); return None
     if image and not spaces:
         spaces = I2V_SPACES
 
