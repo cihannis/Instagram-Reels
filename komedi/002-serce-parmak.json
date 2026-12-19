@@ -1,0 +1,57 @@
+{
+  "tts_mode": "single",
+  "brand": false,
+  "ai_style": "clay",
+  "max_duration": 35,
+  "caption_position": "bottom",
+  "words_per_caption": 3,
+  "accent": "#F59E0B",
+  "transition": "wipe",
+  "music": "commons:File:Kevin MacLeod - Carefree.ogg",
+  "music_volume": 0.08,
+  "characters": {
+    "Anne": {
+      "voice": "Gacrux",
+      "style": "Uykudan uyanmış, sinirli, sitemkâr ve komik bir Türk annesi gibi konuş",
+      "look": "a plump Turkish mother clay figure in her 50s with curly grey hair in rollers, round face, big eyes, wearing a long pink floral nightgown"
+    },
+    "Emre": {
+      "voice": "Puck",
+      "style": "Fısıldayan, sonra acıyla bağıran, komik bir genç adam gibi konuş",
+      "look": "a skinny Turkish young adult man clay figure in his mid 20s with short stubble beard, messy black hair, big nose, wearing a white undershirt and striped pajama pants, barefoot"
+    }
+  },
+  "scenes": [
+    {
+      "speaker": "Emre",
+      "text": "Herkes uyuyor... Sessizce bir bardak su içip yatacağım.",
+      "ai": {"image": "{Emre} seen from behind tiptoeing through a dark living room at night, holding a glowing phone flashlight, a wooden coffee table and sofa ahead, moonlight through the window", "motion": "he tiptoes slowly and carefully forward in the dark, phone light swaying", "seed": 31},
+      "graphics": [{"type": "title", "text": "Gece 03.00", "y": 0.1, "size": 84, "at": 0.1, "until": 3.0}]
+    },
+    {
+      "speaker": "Emre",
+      "text": "{Hassiktir!} Serçe parmağım!",
+      "ai": {"image": "close-up of {Emre} in a dark living room at night, his face frozen in extreme pain, eyes bulging, mouth wide open screaming, holding his bare foot next to a wooden coffee table leg", "motion": "his face explodes in pain, he hops on one foot and screams, eyes watering", "seed": 32}
+    },
+    {
+      "speaker": "Anne",
+      "text": "Emre! Gecenin üçünde bu ne ağız? Ayıp!",
+      "ai": {"image": "medium close-up of {Anne} standing in a bedroom doorway at night with the light switched on behind her, arms crossed, furious face, looking at the camera", "motion": "she scolds angrily, shaking her head and wagging her finger", "seed": 33, "lipsync": true}
+    },
+    {
+      "speaker": "Anne",
+      "text": "Ayy! {Hassiktir!} Bu sehpa da nereden çıktı?!",
+      "ai": {"image": "{Anne} in a dark living room at night bending over in extreme pain holding her bare foot next to a wooden coffee table, eyes bulging, mouth wide open", "motion": "she hops on one foot in pain, waving her arms, face scrunched", "seed": 34}
+    },
+    {
+      "speaker": "Emre",
+      "text": "Ayıp anne, ayıp!",
+      "ai": {"image": "close-up of {Emre} in a dark living room at night, his face frozen in extreme pain, eyes bulging, mouth wide open screaming, holding his bare foot next to a wooden coffee table leg", "motion": "his face explodes in pain, he hops on one foot and screams, eyes watering", "seed": 32},
+      "graphics": [{"type": "title", "text": "Sizin evde de\n*böyle mi?*", "y": 0.1, "size": 84, "at": 0.5}]
+    }
+  ],
+  "instagram": {
+    "caption": "Gece 3'te serçe parmak + sehpa = aile içi küfür turnuvası 😂 Sizin evde kim kazanır? Etiketle 👇",
+    "hashtags": ["komedi", "claymation", "anne", "türkanneleri", "skeç", "mizah", "serçeparmak", "keşfet", "reels"]
+  }
+}
