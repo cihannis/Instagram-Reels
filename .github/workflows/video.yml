@@ -120,6 +120,9 @@ jobs:
           for i, p in enumerate(ps, 1):
               print(f"=== Klip {i}: {p}", flush=True)
               img = None
+              cizgi = p.startswith("cizgi:")  # "cizgi:..." -> önce 2D çizgi film çizimine çevir, sonra canlandır
+              if cizgi:
+                  p = p[6:].strip()
               if " :: " in p:  # "FOTO_URL :: istem" ya da "commons:arama :: istem" -> gerçek fotoğrafı canlandır
                   img, p = [x.strip() for x in p.split(" :: ", 1)]
                   if img.startswith("commons:"):
@@ -128,7 +131,12 @@ jobs:
                           print("Commons'ta fotoğraf bulunamadı:", img); continue
                       print(f"FOTO {i}: {ph['title']} | {ph['license']} | {ph['artist']} | {ph['page']}", flush=True)
                       img = ph["url"]
-              if wan.generate(p, f"output/wan_{i:02d}.mp4", image=img):
+              if cizgi and img:
+                  img = wan.edit_image(img, wan.CARTOON_EDIT, f"output/wan_{i:02d}_cizim.png")
+                  if not img:
+                      print("Çizime çevrilemedi"); continue
+                  p = wan.CARTOON_MOTION + p
+              if wan.generate(p, f"output/wan_{i:02d}.mp4", image=img, seconds=float(os.environ.get("SURE", "5"))):
                   ok += 1
           print(f"SONUÇ: {ok}/{len(ps)} klip üretildi")
           PY

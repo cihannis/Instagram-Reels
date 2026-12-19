@@ -110,7 +110,7 @@ def _kwargs(params: list, prompt: str, seconds: float, portrait: bool, image=Non
         if not n:
             continue
         if "prompt" in ln and "neg" in ln:
-            kw[n] = NEGATIVE
+            kw[n] = (CARTOON_NEG if prompt.startswith(CARTOON_MOTION) else "") + NEGATIVE
         elif "prompt" in ln:
             kw[n] = prompt
         elif "image" in ln:
@@ -148,6 +148,84 @@ def _find_mp4(res):
             f = _find_mp4(r)
             if f:
                 return f
+    return None
+
+
+EDIT_SPACES = [  # görsel düzenleme: fotoğrafı 2D çizgi film çizimine çevirir (yer gerçeğe sadık kalır)
+    "multimodalart/Qwen-Image-Edit-Fast",  # Qwen-Image-Edit, Apache 2.0
+    "Qwen/Qwen-Image-Edit",
+]
+
+CARTOON_EDIT = ("Redraw this photo as a flat 2D cartoon illustration: clean bold dark outlines, bright cheerful saturated colors, "
+                "simple cel shading, soft gradient sky, children's animated travel show style. Keep exactly the same buildings, "
+                "landmarks, composition and layout. No text, no people added.")
+CARTOON_MOTION = "2D cartoon animation, flat cel-shaded style, bold outlines, smooth hand-drawn animation, "
+CARTOON_NEG = "photorealistic, realistic photo, 3d render, live action, "
+
+
+def _find_file(res, exts):
+    if isinstance(res, str) and res.lower().endswith(exts) and os.path.exists(res):
+        return res
+    if isinstance(res, dict):
+        for k in ("path", "value", "name", "image", "video"):
+            if k in res:
+                r = _find_file(res[k], exts)
+                if r:
+                    return r
+    if isinstance(res, (list, tuple)):
+        for r in res:
+            f = _find_file(r, exts)
+            if f:
+                return f
+    return None
+
+
+def edit_image(image: str, instruction: str, out: str, spaces: list | None = None) -> str | None:
+    """Fotoğrafı talimata göre düzenler (örn. 2D çizgi filme çevirir). Sonucu out'a PNG olarak yazar."""
+    from gradio_client import Client, handle_file
+    from PIL import Image
+
+    token = os.environ.get("HF_TOKEN") or None
+    src = prepare_image(image, True)
+    for sp in spaces or EDIT_SPACES:
+        try:
+            t0 = time.time()
+            client = Client(sp, token=token, verbose=False) if token else Client(sp, verbose=False)
+            api = client.view_api(return_format="dict", print_info=False)
+            ep, params = None, None
+            for name, info in (api.get("named_endpoints") or {}).items():
+                ns = [(q.get("parameter_name") or "").lower() for q in info.get("parameters", [])]
+                if any("image" in n for n in ns) and any("prompt" in n for n in ns):
+                    ep, params = name, info["parameters"]
+                    if "infer" in name:
+                        break
+            if not ep:
+                _log(f"{sp}: uygun uç nokta yok"); continue
+            kw = {}
+            for q in params:
+                n = q.get("parameter_name") or ""
+                ln = n.lower()
+                if "image" in ln:
+                    kw[n] = handle_file(src)
+                elif "prompt" in ln and "rewrite" not in ln and "neg" not in ln:
+                    kw[n] = instruction
+                elif "rewrite" in ln or ("random" in ln and "seed" in ln):
+                    kw[n] = False
+                elif ln == "seed":
+                    kw[n] = 7
+                elif q.get("parameter_has_default"):
+                    kw[n] = q.get("parameter_default")
+            _log(f"{sp}{ep} düzenleme çağrılıyor ({list(kw)})")
+            res = client.predict(api_name=ep, **kw)
+            f = _find_file(res, (".png", ".jpg", ".jpeg", ".webp"))
+            if not f:
+                _log(f"{sp}: sonuçta görsel yok: {str(res)[:300]}"); continue
+            Path(out).parent.mkdir(parents=True, exist_ok=True)
+            Image.open(f).convert("RGB").save(out)
+            _log(f"{sp}: çizim tamam ({time.time() - t0:.0f} sn) -> {out}")
+            return out
+        except Exception as e:  # noqa: BLE001
+            _log(f"{sp}: hata: {type(e).__name__}: {str(e)[:400]}")
     return None
 
 
