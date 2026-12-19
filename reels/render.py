@@ -48,6 +48,7 @@ class Scene:
     graphics: list = field(default_factory=list)  # kod tabanlı hareketli grafikler (reels/mograph/engine.js)
     bleep: list = field(default_factory=list)  # biiplenecek kelime sıraları ({...} ile yazılanlar)
     display: str | None = None  # altyazıda gösterilecek metin (küfürler #@!% olarak)
+    ai: dict | list | None = None  # yapay zekâ 3D klip(ler): {"image": "...", "motion": "...", "seed": 7}; {Ad} -> karakter görünümü
 
 
 @dataclass
@@ -509,12 +510,48 @@ def _single_request_tts(proj: Project, synth, cache_dir: str, work_dir: Path, vo
         sc.audio = o
 
 
+def _ai_clips(proj: Project, log=print) -> None:
+    """"ai" alanı olan sahnelere FLUX + Wan 2.2 ile 3D klip üretir (önbellekli: .cache/wan) ve stok yerine koyar."""
+    import hashlib
+    todo = [sc for sc in proj.scenes if sc.ai]
+    if not todo:
+        return
+    from . import wan
+    cache = Path(os.environ.get("WAN_CACHE", ".cache/wan"))
+    cache.mkdir(parents=True, exist_ok=True)
+
+    def fill(t: str) -> str:
+        for name, c in proj.characters.items():
+            t = t.replace("{" + name + "}", c.get("look", name))
+        return t
+
+    for k, sc in enumerate(todo):
+        clips = []
+        for spec in (sc.ai if isinstance(sc.ai, list) else [sc.ai]):
+            img_p, mot = fill(spec["image"]), fill(spec.get("motion", ""))
+            seed = int(spec.get("seed", 7))
+            key = hashlib.sha1(f"v1|{img_p}|{mot}|{seed}".encode()).hexdigest()[:16]
+            mp4, png = cache / f"{key}.mp4", cache / f"{key}.png"
+            if not mp4.exists():
+                log(f"  3D klip üretiliyor: {spec['image'][:70]}…")
+                if not png.exists() and not wan.make_image(wan.STYLE_3D + img_p, str(png), seed=seed):
+                    raise RuntimeError("3D görsel üretilemedi (kota?)")
+                if not wan.generate("3D animated cartoon, smooth expressive character animation, " + (mot or img_p),
+                                    str(mp4), image=str(png), seconds=float(spec.get("seconds", 5))):
+                    raise RuntimeError("3D klip üretilemedi (ZeroGPU kotası dolmuş olabilir)")
+            else:
+                log(f"  3D klip önbellekten: {key}")
+            clips.append("file:" + str(mp4.resolve()))
+        sc.stock = {"clips": clips} if len(clips) > 1 else clips[0]
+
+
 # ---------- Ana akış ----------
 
 def make(script_path: str, output: str, *, dry_run: bool = False, keep_work: bool = False,
          cache_dir: str = ".cache/tts", log=print) -> str:
     proj = Project.load(script_path)
     proj.dry_run = dry_run
+    _ai_clips(proj, log)
     for sc in proj.scenes:
         _prepare_bleeps(sc)
     synth = tts.synthesize_silent if dry_run else tts.synthesize

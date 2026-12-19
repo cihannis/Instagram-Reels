@@ -50,7 +50,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q ffmpeg fonts-dejavu-core fonts-noto-color-emoji espeak-ng
-          pip install -q -r requirements.txt faster-whisper
+          pip install -q -r requirements.txt faster-whisper gradio_client
           npm install --no-save --no-package-lock playwright@1
           npx playwright install --with-deps chromium
 
@@ -84,6 +84,13 @@ jobs:
             .cache/music
           key: stock-${{ github.run_id }}
           restore-keys: stock-
+
+      - name: 3D klip önbelleğini geri yükle
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/wan
+          key: wan-${{ github.run_id }}
+          restore-keys: wan-
 
       - name: Stok aday sayfası
         if: inputs.stok_aday != ''
@@ -192,6 +199,7 @@ jobs:
       - name: Video üret
         if: ${{ !inputs.hizalama_testi && inputs.stok_aday == '' && inputs.muzik_aday == '' && inputs.wan_klip == '' }}
         env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           PYTHONUNBUFFERED: "1"
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
@@ -222,6 +230,13 @@ jobs:
         with:
           path: .cache/tts
           key: tts-${{ github.run_id }}
+
+      - name: 3D klip önbelleğini kaydet (hata olsa bile; kota boşa gitmesin)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/wan
+          key: wan-${{ github.run_id }}
 
       - name: Videoyu MP4 olarak yayınla (Releases)
         if: ${{ !inputs.hizalama_testi && inputs.stok_aday == '' && inputs.muzik_aday == '' && inputs.wan_klip == '' }}

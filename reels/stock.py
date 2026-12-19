@@ -88,6 +88,8 @@ def _download(h: dict) -> str | None:
 
 def fetch(query: str, min_duration: float = 3.0, seed: int = 0) -> str | None:
     """"pixabay:123" belirli videoyu; düz metin ise aramada kullanılmamış ilk uygun videoyu indirir."""
+    if query.startswith("file:"):  # yerel klip (örn. yapay zekâ ile üretilmiş)
+        return query[5:] if os.path.exists(query[5:]) else None
     if query.startswith("pixabay:"):
         ref, _, hint = query.split(":", 1)[1].partition("|")  # "pixabay:123|arama" -> 123, "arama"
         h = by_id(int(ref), hint)
