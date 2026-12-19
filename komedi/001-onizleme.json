@@ -63,5 +63,7 @@
         }
       ]
     }
-  ]
+  ],
+  "music": "commons:File:Kevin MacLeod - Carefree.ogg",
+  "music_volume": 0.09
 }

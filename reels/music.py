@@ -71,13 +71,13 @@ def _info(pages: list[dict]) -> list[dict]:
 
 def search_candidates(query: str, limit: int = 25) -> list[dict]:
     data = _api(action="query", generator="search", gsrsearch=f"{query} filetype:audio", gsrnamespace=6,
-                gsrlimit=limit, prop="videoinfo", viprop="url|mediatype|extmetadata|derivatives")
+                gsrlimit=limit, prop="videoinfo", viprop="url|size|mediatype|extmetadata|derivatives")
     pages = data.get("query", {}).get("pages", [])
     return [c for c in _info(pages) if c["ok"] and 35 <= c["duration"] <= 900]
 
 
 def info(title: str) -> dict | None:
-    data = _api(action="query", titles=title, prop="videoinfo", viprop="url|mediatype|extmetadata|derivatives")
+    data = _api(action="query", titles=title, prop="videoinfo", viprop="url|size|mediatype|extmetadata|derivatives")
     pages = data.get("query", {}).get("pages", [])
     got = _info(pages)
     return got[0] if got and got[0]["url"] else None
