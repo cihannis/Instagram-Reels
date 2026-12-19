@@ -19,6 +19,10 @@ on:
         description: "Müzik adayları: virgülle ayrılmış aramalar (doluysa sadece aday listesi üretir)"
         default: ""
         required: false
+      wan_klip:
+        description: "Wan 2.2 yapay zekâ klipleri: | ile ayrılmış İngilizce istemler (doluysa sadece klip üretir)"
+        default: ""
+        required: false
       hizalama_debug:
         description: "Hata ayıklama: yalnızca seslendirme + Whisper hizalamasını loga yaz (video üretmez)"
         type: boolean
@@ -99,6 +103,29 @@ jobs:
           gh release create "aday-${{ github.run_number }}" output/adaylar_*.png --target "${{ github.sha }}" \
             --title "Stok adayları #${{ github.run_number }}" --notes "$QUERIES" --prerelease
 
+      - name: Wan 2.2 klipleri (Hugging Face, ücretsiz)
+        if: inputs.wan_klip != ''
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          PROMPTS: ${{ inputs.wan_klip }}
+        run: |
+          pip install -q gradio_client
+          mkdir -p output
+          python - <<'PY' 2>&1 | tee output/wan_log.txt
+          import os
+          from reels import wan
+          ps = [p.strip() for p in os.environ["PROMPTS"].split("|") if p.strip()]
+          ok = 0
+          for i, p in enumerate(ps, 1):
+              print(f"=== Klip {i}: {p}", flush=True)
+              if wan.generate(p, f"output/wan_{i:02d}.mp4"):
+                  ok += 1
+          print(f"SONUÇ: {ok}/{len(ps)} klip üretildi")
+          PY
+          gh release create "wan-${{ github.run_number }}" output/wan_* --target "${{ github.sha }}" \
+            --title "Wan 2.2 klipleri #${{ github.run_number }}" --notes-file output/wan_log.txt --prerelease
+
       - name: Müzik aday listesi
         if: inputs.muzik_aday != ''
         env:
@@ -135,7 +162,7 @@ jobs:
           restore-keys: tts-
 
       - name: Video üret
-        if: ${{ !inputs.hizalama_testi && inputs.stok_aday == '' && inputs.muzik_aday == '' }}
+        if: ${{ !inputs.hizalama_testi && inputs.stok_aday == '' && inputs.muzik_aday == '' && inputs.wan_klip == '' }}
         env:
           PYTHONUNBUFFERED: "1"
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -169,7 +196,7 @@ jobs:
           key: tts-${{ github.run_id }}
 
       - name: Videoyu MP4 olarak yayınla (Releases)
-        if: ${{ !inputs.hizalama_testi && inputs.stok_aday == '' && inputs.muzik_aday == '' }}
+        if: ${{ !inputs.hizalama_testi && inputs.stok_aday == '' && inputs.muzik_aday == '' && inputs.wan_klip == '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           SENARYO: ${{ inputs.senaryo }}

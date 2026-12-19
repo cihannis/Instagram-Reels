@@ -1,0 +1,117 @@
+"""Wan 2.2 (açık kaynak, Apache 2.0) ile yapay zekâ video klibi üretimi — Hugging Face ZeroGPU Space'leri üzerinden, ücretsiz.
+
+Space'lerin arayüzü farklı olabildiği için uç nokta ve parametreler view_api() ile otomatik bulunur.
+Bir Space çalışmazsa (kota, kapalı, hata) sıradakine geçilir. HF_TOKEN ortam değişkeni varsa
+kullanılır (ücretsiz hesap kotası, anonim kotadan yüksektir).
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import time
+from pathlib import Path
+
+SPACES = [
+    "Wan-AI/Wan-2.2-5B",
+    "zerogpu-aoti/wan2-2-fp8da-aoti",
+    "KingNish/wan2-2-fast",
+    "Smikke/wan2-video-generation",
+]
+
+NEGATIVE = ("blurry, low quality, distorted, deformed hands, extra fingers, text, watermark, logo, subtitles, "
+            "jpeg artifacts, static, overexposed")
+
+
+def _log(msg: str) -> None:
+    print(f"[wan] {msg}", flush=True)
+
+
+def _pick_endpoint(api: dict):
+    """Metin istemi alan video uç noktasını seçer: (ad, parametre listesi)."""
+    best = None
+    for name, info in (api.get("named_endpoints") or {}).items():
+        params = info.get("parameters", [])
+        names = [(p.get("parameter_name") or p.get("label") or "").lower() for p in params]
+        if not any("prompt" in n and "neg" not in n for n in names):
+            continue
+        score = 0
+        score += 3 if any(k in name.lower() for k in ("video", "generate", "t2v", "infer")) else 0
+        score += 2 if any("duration" in n or "second" in n or "frame" in n for n in names) else 0
+        score -= 5 if any(k in name.lower() for k in ("image", "t2i", "enhance", "example", "lambda")) and "video" not in name.lower() else 0
+        if best is None or score > best[0]:
+            best = (score, name, params)
+    return (best[1], best[2]) if best else (None, None)
+
+
+def _kwargs(params: list, prompt: str, seconds: float, portrait: bool) -> dict:
+    kw = {}
+    for p in params:
+        n = (p.get("parameter_name") or "")
+        ln = n.lower()
+        if not n:
+            continue
+        if "prompt" in ln and "neg" in ln:
+            kw[n] = NEGATIVE
+        elif "prompt" in ln:
+            kw[n] = prompt
+        elif "image" in ln or ("video" in ln and "len" not in ln):
+            kw[n] = None
+        elif "duration" in ln or "second" in ln:
+            kw[n] = seconds
+        elif ln in ("height", "h") and portrait:
+            kw[n] = 1280 if (p.get("parameter_default") or 0) >= 704 else 832
+        elif ln in ("width", "w") and portrait:
+            kw[n] = 704 if (p.get("parameter_default") or 0) >= 704 else 480
+        elif "seed" in ln and "random" not in ln:
+            kw[n] = 42
+        elif "random" in ln and "seed" in ln:
+            kw[n] = False
+        elif p.get("parameter_has_default"):
+            kw[n] = p.get("parameter_default")
+    return kw
+
+
+def _find_mp4(res):
+    if isinstance(res, str) and res.lower().endswith((".mp4", ".webm", ".mov")) and os.path.exists(res):
+        return res
+    if isinstance(res, dict):
+        for k in ("video", "path", "value", "name"):
+            if k in res:
+                r = _find_mp4(res[k])
+                if r:
+                    return r
+    if isinstance(res, (list, tuple)):
+        for r in res:
+            f = _find_mp4(r)
+            if f:
+                return f
+    return None
+
+
+def generate(prompt: str, out: str, seconds: float = 5.0, portrait: bool = True, spaces: list | None = None) -> str | None:
+    """Bir klip üretir, out yoluna yazar. Başarısızsa None. Hangi Space'in kullanıldığı loglanır."""
+    from gradio_client import Client
+
+    token = os.environ.get("HF_TOKEN") or None
+    _log("HF_TOKEN " + ("var (hesap kotası)" if token else "yok (anonim kota, düşük)"))
+    for sp in spaces or SPACES:
+        try:
+            t0 = time.time()
+            client = Client(sp, token=token, verbose=False) if token else Client(sp, verbose=False)
+            api = client.view_api(return_format="dict", print_info=False)
+            ep, params = _pick_endpoint(api)
+            if not ep:
+                _log(f"{sp}: uygun uç nokta yok"); continue
+            kw = _kwargs(params, prompt, seconds, portrait)
+            _log(f"{sp}{ep} çağrılıyor: { {k: (v if not isinstance(v, str) or len(v) < 60 else v[:57] + '…') for k, v in kw.items()} }")
+            res = client.predict(api_name=ep, **kw)
+            mp4 = _find_mp4(res)
+            if not mp4:
+                _log(f"{sp}: sonuçta video yok: {str(res)[:300]}"); continue
+            Path(out).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(mp4, out)
+            _log(f"{sp}: tamam ({time.time() - t0:.0f} sn) -> {out}")
+            return out
+        except Exception as e:  # noqa: BLE001
+            _log(f"{sp}: hata: {type(e).__name__}: {str(e)[:400]}")
+    return None
