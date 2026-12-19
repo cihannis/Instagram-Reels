@@ -29,6 +29,40 @@ def _log(msg: str) -> None:
     print(f"[wan] {msg}", flush=True)
 
 
+def commons_photo(query: str) -> dict | None:
+    """Wikimedia Commons'ta serbest lisanslı gerçek bir fotoğraf bulur (yer uydurmamak için I2V girdisi).
+    Döner: {"url", "title", "license", "artist", "page"} — lisans/atıf bilgisi açıklamaya yazılmalı."""
+    import json
+    import re
+    import urllib.parse
+    import urllib.request
+    q = urllib.parse.urlencode({"action": "query", "generator": "search", "gsrnamespace": 6, "gsrsearch": query + " filetype:bitmap",
+                                "gsrlimit": 15, "prop": "imageinfo", "iiprop": "url|size|extmetadata|mime",
+                                "iiurlwidth": 1280, "format": "json"})
+    req = urllib.request.Request("https://commons.wikimedia.org/w/api.php?" + q, headers={"User-Agent": "reels-render/1.0"})
+    for k in range(4):
+        try:
+            data = json.load(urllib.request.urlopen(req, timeout=30))
+            break
+        except Exception as e:  # noqa: BLE001
+            _log(f"commons arama hatası ({e}), tekrar"); time.sleep(5 * (k + 1))
+    else:
+        return None
+    pages = sorted((data.get("query") or {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
+    for p in pages:
+        ii = (p.get("imageinfo") or [{}])[0]
+        m = ii.get("extmetadata", {})
+        lic = (m.get("LicenseShortName") or {}).get("value", "")
+        if ii.get("mime") not in ("image/jpeg", "image/png") or ii.get("width", 0) < 1000:
+            continue
+        if not any(x in lic.lower() for x in ("cc by", "cc0", "public domain", "cc-by")):
+            continue
+        artist = re.sub("<[^>]+>", "", (m.get("Artist") or {}).get("value", "")).strip()
+        return {"url": ii.get("thumburl") or ii["url"], "title": p["title"], "license": lic, "artist": artist,
+                "page": ii.get("descriptionurl", "")}
+    return None
+
+
 def _pick_endpoint(api: dict):
     """Metin istemi alan video uç noktasını seçer: (ad, parametre listesi)."""
     best = None
