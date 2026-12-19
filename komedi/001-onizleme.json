@@ -1,0 +1,67 @@
+{
+  "tts_mode": "single",
+  "brand": false,
+  "max_duration": 40,
+  "caption_position": "bottom",
+  "words_per_caption": 3,
+  "accent": "#F59E0B",
+  "transition": "wipe",
+  "characters": {
+    "Anne": {
+      "voice": "Gacrux",
+      "style": "Sitemkâr, yüksek sesle seslenen, komik ve sevimli bir Türk annesi gibi konuş",
+      "look": "a plump Turkish mother in her 50s with a pink headscarf, round face, big brown eyes, thick eyebrows, wearing a dark red apron over an orange long-sleeve top"
+    },
+    "Emre": {
+      "voice": "Puck",
+      "style": "Üşengeç, mızmız, komik bir yirmili yaşlarda genç gibi konuş",
+      "look": "a lazy Turkish young man in his 20s with a messy brown quiff hairstyle, big brown eyes, thick dark eyebrows, wearing a rust-colored t-shirt and grey sweatpants"
+    }
+  },
+  "scenes": [
+    {
+      "speaker": "Anne",
+      "text": "Emre! Oğlum, bir dakika gelir misin?",
+      "ai": {
+        "image": "{Anne} standing in a kitchen doorway of a cozy Turkish apartment, one hand cupped near her mouth calling someone loudly, warm afternoon light",
+        "motion": "she calls out loudly toward the living room, mouth moving as she talks, eyebrows raised",
+        "seed": 11
+      },
+      "graphics": [
+        {
+          "type": "title",
+          "text": "Annelerin\n*bir dakikası*",
+          "y": 0.1,
+          "size": 96,
+          "at": 0.1,
+          "until": 3.2
+        }
+      ]
+    },
+    {
+      "speaker": "Emre",
+      "text": "Geliyorum anne, bir dakika!",
+      "ai": {
+        "image": "{Emre} lying lazily on a sofa in a Turkish living room holding a phone above his face, afternoon light",
+        "motion": "he rolls his eyes, groans and slowly sits up while talking",
+        "seed": 22
+      }
+    },
+    {
+      "speaker": "Anne",
+      "text": "Şu çöpü at, ekmek al, dönerken teyzene şu tencereyi bırak. Bir de pazara uğra!",
+      "ai": [
+        {
+          "image": "{Anne} in a kitchen holding out a full trash bag in one hand and a big cooking pot in the other, talking fast, warm light",
+          "motion": "she pushes the trash bag and the pot toward the camera while talking quickly, nodding",
+          "seed": 11
+        },
+        {
+          "image": "close-up of {Emre} standing in a kitchen with a shocked face, mouth open, eyes wide",
+          "motion": "his eyes widen in disbelief, he blinks slowly and his jaw drops",
+          "seed": 22
+        }
+      ]
+    }
+  ]
+}
