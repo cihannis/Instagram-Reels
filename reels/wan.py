@@ -11,11 +11,9 @@ import shutil
 import time
 from pathlib import Path
 
-SPACES = [
+SPACES = [  # metinden videoya (T2V) çalışan, ZeroGPU'lu Space'ler
+    "KingNish/wan2-2-fast",  # FastWan2.2-TI2V-5B, 4 adım
     "Wan-AI/Wan-2.2-5B",
-    "zerogpu-aoti/wan2-2-fp8da-aoti",
-    "KingNish/wan2-2-fast",
-    "Smikke/wan2-video-generation",
 ]
 
 NEGATIVE = ("blurry, low quality, distorted, deformed hands, extra fingers, text, watermark, logo, subtitles, "
@@ -59,9 +57,11 @@ def _kwargs(params: list, prompt: str, seconds: float, portrait: bool) -> dict:
         elif "duration" in ln or "second" in ln:
             kw[n] = seconds
         elif ln in ("height", "h") and portrait:
-            kw[n] = 1280 if (p.get("parameter_default") or 0) >= 704 else 832
+            kw[n] = 1024  # dikey 9:16'ya yakın, 32'nin katı (çoğu Space'in üst sınırı 1024)
         elif ln in ("width", "w") and portrait:
-            kw[n] = 704 if (p.get("parameter_default") or 0) >= 704 else 480
+            kw[n] = 576
+        elif ln == "steps" or "inference_steps" in ln:
+            kw[n] = p.get("parameter_default") if p.get("parameter_has_default") else 4
         elif "seed" in ln and "random" not in ln:
             kw[n] = 42
         elif "random" in ln and "seed" in ln:
@@ -88,7 +88,7 @@ def _find_mp4(res):
     return None
 
 
-def generate(prompt: str, out: str, seconds: float = 5.0, portrait: bool = True, spaces: list | None = None) -> str | None:
+def generate(prompt: str, out: str, seconds: float = 3.0, portrait: bool = True, spaces: list | None = None) -> str | None:
     """Bir klip üretir, out yoluna yazar. Başarısızsa None. Hangi Space'in kullanıldığı loglanır."""
     from gradio_client import Client
 
