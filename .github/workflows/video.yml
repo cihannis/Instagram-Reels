@@ -267,5 +267,6 @@ jobs:
           tag="video-${{ github.run_number }}"
           title="$name #${{ github.run_number }}"
           if [ "$SESSIZ" = "true" ]; then title="TEST $title"; fi
-          gh release create "$tag" output/*.mp4 output/*_kapak.png \
+          files=$(ls output/*.mp4 output/*_kapak.png 2>/dev/null)
+          gh release create "$tag" $files \
             --target "${{ github.sha }}" --title "$title" --notes-file notes.md
