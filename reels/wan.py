@@ -15,6 +15,11 @@ SPACES = [  # metinden videoya (T2V) çalışan, ZeroGPU'lu Space'ler
     "KingNish/wan2-2-fast",  # FastWan2.2-TI2V-5B, 4 adım
     "Wan-AI/Wan-2.2-5B",
 ]
+I2V_SPACES = [  # fotoğraftan videoya (I2V): gerçek bir yer fotoğrafını canlandırır, yer uydurmaz
+    "zerogpu-aoti/wan2-2-fp8da-aoti-faster",  # Wan2.2-I2V-A14B, en popüler
+    "r3gm/wan2-2-fp8da-aoti-preview",
+    "KingNish/wan2-2-fast",
+]
 
 NEGATIVE = ("blurry, low quality, distorted, deformed hands, extra fingers, text, watermark, logo, subtitles, "
             "jpeg artifacts, static, overexposed")
@@ -41,7 +46,7 @@ def _pick_endpoint(api: dict):
     return (best[1], best[2]) if best else (None, None)
 
 
-def _kwargs(params: list, prompt: str, seconds: float, portrait: bool) -> dict:
+def _kwargs(params: list, prompt: str, seconds: float, portrait: bool, image=None) -> dict:
     kw = {}
     for p in params:
         n = (p.get("parameter_name") or "")
@@ -52,7 +57,9 @@ def _kwargs(params: list, prompt: str, seconds: float, portrait: bool) -> dict:
             kw[n] = NEGATIVE
         elif "prompt" in ln:
             kw[n] = prompt
-        elif "image" in ln or ("video" in ln and "len" not in ln):
+        elif "image" in ln:
+            kw[n] = image
+        elif "video" in ln and "len" not in ln:
             kw[n] = None
         elif "duration" in ln or "second" in ln:
             kw[n] = seconds
@@ -88,9 +95,15 @@ def _find_mp4(res):
     return None
 
 
-def generate(prompt: str, out: str, seconds: float = 3.0, portrait: bool = True, spaces: list | None = None) -> str | None:
-    """Bir klip üretir, out yoluna yazar. Başarısızsa None. Hangi Space'in kullanıldığı loglanır."""
-    from gradio_client import Client
+def generate(prompt: str, out: str, seconds: float = 3.0, portrait: bool = True, spaces: list | None = None,
+             image: str | None = None) -> str | None:
+    """Bir klip üretir, out yoluna yazar. Başarısızsa None. Hangi Space'in kullanıldığı loglanır.
+    image (yol ya da URL) verilirse fotoğraf canlandırılır (I2V)."""
+    from gradio_client import Client, handle_file
+
+    img = handle_file(image) if image else None
+    if image and not spaces:
+        spaces = I2V_SPACES
 
     token = os.environ.get("HF_TOKEN") or None
     _log("HF_TOKEN " + ("var (hesap kotası)" if token else "yok (anonim kota, düşük)"))
@@ -102,7 +115,7 @@ def generate(prompt: str, out: str, seconds: float = 3.0, portrait: bool = True,
             ep, params = _pick_endpoint(api)
             if not ep:
                 _log(f"{sp}: uygun uç nokta yok"); continue
-            kw = _kwargs(params, prompt, seconds, portrait)
+            kw = _kwargs(params, prompt, seconds, portrait, img)
             _log(f"{sp}{ep} çağrılıyor: { {k: (v if not isinstance(v, str) or len(v) < 60 else v[:57] + '…') for k, v in kw.items()} }")
             res = client.predict(api_name=ep, **kw)
             mp4 = _find_mp4(res)

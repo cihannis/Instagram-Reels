@@ -20,7 +20,7 @@ on:
         default: ""
         required: false
       wan_klip:
-        description: "Wan 2.2 yapay zekâ klipleri: | ile ayrılmış İngilizce istemler (doluysa sadece klip üretir)"
+        description: "Wan 2.2 klipleri: | ile ayrılmış İngilizce istemler; FOTO_URL :: istem fotoğrafı canlandırır (doluysa sadece klip üretir)"
         default: ""
         required: false
       hizalama_debug:
@@ -119,7 +119,10 @@ jobs:
           ok = 0
           for i, p in enumerate(ps, 1):
               print(f"=== Klip {i}: {p}", flush=True)
-              if wan.generate(p, f"output/wan_{i:02d}.mp4"):
+              img = None
+              if " :: " in p:  # "FOTO_URL :: istem" -> fotoğrafı canlandır
+                  img, p = [x.strip() for x in p.split(" :: ", 1)]
+              if wan.generate(p, f"output/wan_{i:02d}.mp4", image=img):
                   ok += 1
           print(f"SONUÇ: {ok}/{len(ps)} klip üretildi")
           PY
