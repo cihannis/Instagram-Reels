@@ -234,6 +234,15 @@ STYLE_3D = ("3D animated cartoon movie still, stylized characters with big expre
             "subsurface scattering, vibrant colors, shallow depth of field, high detail, cinematic composition, ")
 
 
+STYLES = {  # yapay zekâ klip tarzları: (görsel tarifi öneki, hareket tarifi öneki, stop-motion fps ya da None)
+    "3d": (STYLE_3D, "3D animated cartoon, smooth expressive character animation, ", None),
+    "clay": ("claymation stop-motion film still, handmade plasticine clay figures with visible fingerprints and tool marks, "
+             "matte clay texture, miniature handcrafted set with felt and cardboard props, soft studio lighting, "
+             "shallow depth of field, warm colors, charming exaggerated character design, ",
+             "claymation stop-motion animation, handmade plasticine figures, subtle clay texture shimmer, ", 12),
+}
+
+
 def make_image(prompt: str, out: str, width: int = 768, height: int = 1344, seed: int = 7) -> str | None:
     """Metinden görsel (FLUX.1-schnell). Dikey 9:16'ya yakın, 32'nin katı."""
     from gradio_client import Client

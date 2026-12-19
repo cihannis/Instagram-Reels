@@ -82,6 +82,7 @@ class Project:
     transition_duration: float = 0.35
     progress_bar: bool = False
     characters: dict = field(default_factory=dict)  # ad -> {voice, style, look}
+    ai_style: str = "3d"  # yapay zekâ klip tarzı: 3d | clay (claymation)
     base_dir: Path = field(default_factory=Path.cwd)
     dry_run: bool = False
 
@@ -530,15 +531,20 @@ def _ai_clips(proj: Project, log=print) -> None:
         for spec in (sc.ai if isinstance(sc.ai, list) else [sc.ai]):
             img_p, mot = fill(spec["image"]), fill(spec.get("motion", ""))
             seed = int(spec.get("seed", 7))
-            key = hashlib.sha1(f"v1|{img_p}|{mot}|{seed}".encode()).hexdigest()[:16]
+            pre_img, pre_mot, stop_fps = wan.STYLES.get(proj.ai_style, wan.STYLES["3d"])
+            tag = "" if proj.ai_style == "3d" else proj.ai_style + "|"  # 3d anahtarları eskisiyle aynı kalsın
+            key = hashlib.sha1(f"v1|{tag}{img_p}|{mot}|{seed}".encode()).hexdigest()[:16]
             mp4, png = cache / f"{key}.mp4", cache / f"{key}.png"
             if not mp4.exists():
                 log(f"  3D klip üretiliyor: {spec['image'][:70]}…")
-                if not png.exists() and not wan.make_image(wan.STYLE_3D + img_p, str(png), seed=seed):
-                    raise RuntimeError("3D görsel üretilemedi (kota?)")
-                if not wan.generate("3D animated cartoon, smooth expressive character animation, " + (mot or img_p),
-                                    str(mp4), image=str(png), seconds=float(spec.get("seconds", 5))):
-                    raise RuntimeError("3D klip üretilemedi (ZeroGPU kotası dolmuş olabilir)")
+                if not png.exists() and not wan.make_image(pre_img + img_p, str(png), seed=seed):
+                    raise RuntimeError("Görsel üretilemedi (kota?)")
+                raw = str(mp4) + ".raw.mp4" if stop_fps else str(mp4)
+                if not wan.generate(pre_mot + (mot or img_p), raw, image=str(png), seconds=float(spec.get("seconds", 5))):
+                    raise RuntimeError("Klip üretilemedi (ZeroGPU kotası dolmuş olabilir)")
+                if stop_fps:  # stop-motion hissi: kareleri seyrelt (saniyede 12 poz)
+                    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", raw, "-vf", f"fps={stop_fps}", "-c:v", "libx264",
+                                    "-crf", "15", "-pix_fmt", "yuv420p", str(mp4)], check=True)
             else:
                 log(f"  3D klip önbellekten: {key}")
             clips.append("file:" + str(mp4.resolve()))
