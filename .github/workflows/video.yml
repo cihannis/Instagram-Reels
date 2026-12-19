@@ -131,6 +131,12 @@ jobs:
                           print("Commons'ta fotoğraf bulunamadı:", img); continue
                       print(f"FOTO {i}: {ph['title']} | {ph['license']} | {ph['artist']} | {ph['page']}", flush=True)
                       img = ph["url"]
+              if p.startswith("3d:"):  # "3d:sahne tarifi :: hareket" -> 3D görsel üret, sonra canlandır
+                  scene, _, motion = p[3:].partition(" :: ")
+                  img = wan.make_image(wan.STYLE_3D + scene.strip(), f"output/wan_{i:02d}_gorsel.png")
+                  if not img:
+                      print("Görsel üretilemedi"); continue
+                  p = "3D animated cartoon, smooth expressive character animation, " + (motion.strip() or scene.strip())
               if cizgi and img:
                   img = wan.edit_image(img, wan.CARTOON_EDIT, f"output/wan_{i:02d}_cizim.png")
                   if not img:

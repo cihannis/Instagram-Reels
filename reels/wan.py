@@ -229,6 +229,35 @@ def edit_image(image: str, instruction: str, out: str, spaces: list | None = Non
     return None
 
 
+T2I_SPACES = ["black-forest-labs/FLUX.1-schnell"]  # FLUX.1-schnell, Apache 2.0 (ticari kullanım serbest)
+STYLE_3D = ("3D animated cartoon movie still, stylized characters with big expressive eyes, soft global illumination, "
+            "subsurface scattering, vibrant colors, shallow depth of field, high detail, cinematic composition, ")
+
+
+def make_image(prompt: str, out: str, width: int = 768, height: int = 1344, seed: int = 7) -> str | None:
+    """Metinden görsel (FLUX.1-schnell). Dikey 9:16'ya yakın, 32'nin katı."""
+    from gradio_client import Client
+    from PIL import Image
+
+    token = os.environ.get("HF_TOKEN") or None
+    for sp in T2I_SPACES:
+        try:
+            t0 = time.time()
+            client = Client(sp, token=token, verbose=False) if token else Client(sp, verbose=False)
+            res = client.predict(prompt=prompt, seed=seed, randomize_seed=False, width=width, height=height,
+                                 num_inference_steps=4, api_name="/infer")
+            f = _find_file(res, (".png", ".jpg", ".jpeg", ".webp"))
+            if not f:
+                _log(f"{sp}: sonuçta görsel yok: {str(res)[:300]}"); continue
+            Path(out).parent.mkdir(parents=True, exist_ok=True)
+            Image.open(f).convert("RGB").save(out)
+            _log(f"{sp}: görsel tamam ({time.time() - t0:.0f} sn) -> {out}")
+            return out
+        except Exception as e:  # noqa: BLE001
+            _log(f"{sp}: hata: {type(e).__name__}: {str(e)[:400]}")
+    return None
+
+
 def generate(prompt: str, out: str, seconds: float = 3.0, portrait: bool = True, spaces: list | None = None,
              image: str | None = None) -> str | None:
     """Bir klip üretir, out yoluna yazar. Başarısızsa None. Hangi Space'in kullanıldığı loglanır.
