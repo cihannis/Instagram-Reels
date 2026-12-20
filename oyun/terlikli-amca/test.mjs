@@ -12,7 +12,7 @@ const FOOT = 0.12;
 let failed = 0;
 const results = [];
 async function test(name, fn) {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
   const page = await ctx.newPage();
   const errors = [];
@@ -215,6 +215,18 @@ await test('dükkân önünde düşünce esnaf tepki verir ve bitiş ekranında 
   const s = await G(page, 'g.state()');
   assert(s.mode === 'over', 'over olmalı');
   assert(s.witness && s.witness.length > 3, 'tanık adı olmalı: ' + s.witness);
+});
+
+await test('3D hamur sahnesi açılır ve hatasız çizer', async page => {
+  await page.waitForTimeout(1500);
+  let r = await G(page, 'g.gl()');
+  assert(r.ok, '3D açılmadı: ' + r.error);
+  await startPlay(page, 7);
+  for (let i = 0; i < 6; i++) await safeStep(page);
+  await G(page, 'g.manual(false)');
+  await page.waitForTimeout(1500);
+  r = await G(page, 'g.gl()');
+  assert(r.ok, 'oyun sırasında 3D düştü: ' + r.error);
 });
 
 console.log(results.join('\n'));
