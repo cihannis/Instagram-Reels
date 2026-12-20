@@ -113,6 +113,7 @@ window.Sahne3D = function (opts) {
   const TILE_N = 36, TILE_ROWS = [0.43, 0, -0.43];
   const tiles = new T.InstancedMesh(rbox(0.48, 0.12, 0.4, 0.035, 3), clay('#ffffff'), TILE_N * 3);
   tiles.receiveShadow = true; scene.add(tiles);
+  tiles.frustumCulled = false;   // örnekler kamerayla kayıyor; ilk sınır küresi eskir ve taşlar kaybolur
   const TILE_COLS = ['#d9ccb4', '#cfc0a6', '#e0d4bf', '#d4c6ad'].map(c => new T.Color(c));
   let tileBase = null;
   const mtx = new T.Matrix4();
@@ -281,10 +282,12 @@ window.Sahne3D = function (opts) {
     mesh(new T.CylinderGeometry(0.035, 0.028, 0.1, 12), clay('#c1440e', 0.3), parent, x, y + 0.05, z);
     mesh(new T.CylinderGeometry(0.06, 0.06, 0.012, 14), '#dddddd', parent, x, y, z);
   }
+  // dükkânlar arka binaların zemin katında (bina önü z = -2.15)
+  const SHOP_Z = -1.88;
   function buildShop(sh) {
     const D = SHOP_TYPES[sh.type], w = sh.w;
     const o = { grp: new T.Group(), keepers: [] };
-    const g = o.grp; g.position.set(sh.x + w / 2, 0, -1.05); scene.add(g);
+    const g = o.grp; g.position.set(sh.x + w / 2, 0, SHOP_Z); scene.add(g);
     mesh(rbox(w, 2.6, 0.5, 0.1), D.wall, g, 0, 1.3, 0);
     mesh(rbox(w * 0.84, 0.48, 0.16, 0.06), '#1f2a44', g, 0, 2.3, 0.3);
     const signMat = new T.MeshStandardMaterial({ map: textTex(D.sign, '#1f2a44', '#ffd166'), roughness: 0.8 });
@@ -739,6 +742,6 @@ window.Sahne3D = function (opts) {
     return [(pv.x + 1) / 2 * W, (1 - pv.y) / 2 * H];
   }
   const legs = () => A.legs.map(L => L.ft).map(m => ({ x: m.position.x, y: m.position.y, z: m.position.z }));
-  return { render, project, resize, isLow: () => low, legs };
+  return { render, project, resize, isLow: () => low, legs, keeperZ: SHOP_Z + 0.55, tilesVisible: () => tiles.visible && !tiles.frustumCulled };
 };
 })();

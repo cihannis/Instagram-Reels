@@ -271,6 +271,36 @@ await test('3D hamur sahnesi açılır ve hatasız çizer', async page => {
   assert(r.ok, 'oyun sırasında 3D düştü: ' + r.error);
 });
 
+await test('kaldırım taşları 15 m sonra da çizilir', async page => {
+  await startPlay(page, 7);
+  for (let i = 0; i < 80; i++) {
+    const s = await G(page, 'g.state()');
+    assert(s.mode === 'play', 'düştü: ' + s.reason);
+    if (s.dist >= 22) break;
+    await safeStep(page);
+  }
+  await G(page, '(g.tick(0.5), g.draw(1/60))');
+  const f = (await G(page, 'g.state()')).front;
+  const pts = [];
+  for (let k = -1; k <= 3; k++) pts.push(await G(page, 'g.proj(a[0], 0, 0.43)', f + k));
+  const png = await page.screenshot();
+  const { PNG } = await import('pngjs').catch(() => ({}));
+  let tile = 0;
+  if (PNG) {
+    const im = PNG.sync.read(png);
+    for (const [x, y] of pts) { const i = (Math.round(y) * im.width + Math.round(x)) * 4; if (im.data[i] > im.data[i + 1] + 5) tile++; }
+  } else {
+    // pngjs yoksa tarayıcıda oku
+    tile = await page.evaluate(async ([b64, pts]) => {
+      const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+      return pts.filter(([px, py]) => { const d = x.getImageData(Math.round(px), Math.round(py), 1, 1).data; return d[0] > d[1] + 5; }).length;
+    }, [png.toString('base64'), pts]);
+  }
+  assert(tile >= 3, 'kaldırım taşı görünmüyor (' + tile + '/5 nokta taş renginde)');
+});
+
 await test('çizgi roman stili seçilince açılır, çizer ve menüden geri değişir', async page => {
   assert(await G(page, 'g.stil()') === 'hamur', 'varsayılan stil hamur olmalı');
   await page.touchscreen.tap(60, 35);   // menüdeki stil düğmesi → sayfa yeniden yüklenir

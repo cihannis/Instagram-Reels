@@ -799,7 +799,7 @@ function render(dt) {
     }
     for (const sh of S.shops) {
       if (!sh.said || Math.abs(keeperX(sh) - S.camX) > 7) continue;
-      const [x, y] = R3.project(keeperX(sh), (sh.type === 'kahve' || sh.type === 'bakkal') ? 1.8 : 2.1, -0.5);
+      const [x, y] = R3.project(keeperX(sh), (sh.type === 'kahve' || sh.type === 'bakkal') ? 1.8 : 2.1, R3.keeperZ);
       bubble(x, y, sh.said, '#fffbe8');
     }
     if (stil === 'ink' && S.sfx && S.mode !== 'menu') { const [x, y] = R3.project(S.sfx.x + 1.0, S.sfx.y + 1.1, 0.3); drawSfx(x, y, S.sfx); }
