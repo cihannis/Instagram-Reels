@@ -1036,6 +1036,7 @@ window.__game = {
   draw: dt => render(dt),
   legs3d: () => R3 && R3.legs ? R3.legs() : null,
   stil: () => 'ink',
+  glInfo: () => R3 && R3.info(),
   fonts: () => ({ ok: fontOk, check: !!(document.fonts && document.fonts.check('40px Bangers', 'ŞĞİÇÖÜşğıçöü')), faces: document.fonts ? [...document.fonts].filter(f => f.family.replace(/["']/g, '') === 'Bangers').map(f => f.status) : [] }),
   ink: () => !!(R3 && R3.inkOn()),
   setLow: () => R3 && R3.setLow(),

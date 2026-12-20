@@ -51,7 +51,9 @@ window.Sahne3D = function (opts) {
   }
   const ownClay = color => toon(color);
   const geoCache = {};
-  const G = (key, make) => geoCache[key] || (geoCache[key] = make());
+  const shared = new WeakSet();   // önbellekteki/ortak geometriler: nesne yıkılınca silinmez
+  const G = (key, make) => geoCache[key] || (geoCache[key] = share(make()));
+  function share(geo) { shared.add(geo); return geo; }
   function rbox(w, h, d, r, seg = 4) {
     return G(`b${w}|${h}|${d}|${r}|${seg}`, () => {
       const g = new T.BoxGeometry(w, h, d, seg, seg, seg), p = g.attributes.position, v = new T.Vector3(), c = new T.Vector3();
@@ -89,7 +91,7 @@ window.Sahne3D = function (opts) {
     a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   }
-  function disposeGroup(g) { scene.remove(g); g.traverse(o => { if (o.userData.ownGeo) o.geometry.dispose(); if (o.material && o.userData.ownTex) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
+  function disposeGroup(g) { scene.remove(g); g.traverse(o => { if (o.geometry && !shared.has(o.geometry)) o.geometry.dispose(); if (o.material && o.userData.ownTex) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
 
   // ---------- Kaldırım, bordür, yol ----------
   const TILE_N = 36, TILE_ROWS = [0.43, 0, -0.43];
@@ -381,7 +383,7 @@ window.Sahne3D = function (opts) {
   }
   // temas gölgesi: düşük kontrastlı tehlikeyi kaldırımdan ayırır (saydam: kontur almaz)
   const contactMat = new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false });
-  const contactGeo = new T.CircleGeometry(0.5, 28).rotateX(-Math.PI / 2);
+  const contactGeo = share(new T.CircleGeometry(0.5, 28).rotateX(-Math.PI / 2));
   function contact(g, x, w, d) { const m = new T.Mesh(contactGeo, contactMat); m.scale.set(w, 1, d); m.position.set(x, 0.004, 0.05); m.renderOrder = -1; g.add(m); return m; }
   const puddleMat = toon('#2a6fc0'), rippleMat = [0, 1].map(() => new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }));
   function buildHazard(h) {
@@ -541,7 +543,7 @@ window.Sahne3D = function (opts) {
   A.sweat = [0, 1, 2].map(() => mesh(sph(0.025, 0.8, 1.3, 0.8), '#8fd3ff', A.head, 0, 0, 0, false));
   const starShape = new T.Shape();
   for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, rr = i % 2 ? 0.035 : 0.08; const x = Math.sin(a) * rr, y = Math.cos(a) * rr; i ? starShape.lineTo(x, y) : starShape.moveTo(x, y); }
-  const starGeo = new T.ExtrudeGeometry(starShape, { depth: 0.025, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 1 });
+  const starGeo = share(new T.ExtrudeGeometry(starShape, { depth: 0.025, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 1 }));
   A.stars = [0, 1, 2].map(() => mesh(starGeo, clay('#ffd93b'), scene, 0, 0, 0, false));
   curCls = FG;
   // file poşet + tespih
@@ -798,6 +800,6 @@ window.Sahne3D = function (opts) {
     return [(pv.x + 1) / 2 * W, (1 - pv.y) / 2 * H];
   }
   const legs = () => A.legs.map(L => L.ft).map(m => ({ x: m.position.x, y: m.position.y, z: m.position.z }));
-  return { render, project, resize, isLow: () => low, setLow, inkOn: () => !!ink, legs, keeperZ: SHOP_Z + 0.55, tilesVisible: () => tiles.visible && !tiles.frustumCulled };
+  return { info: () => ({ geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }), render, project, resize, isLow: () => low, setLow, inkOn: () => !!ink, legs, keeperZ: SHOP_Z + 0.55, tilesVisible: () => tiles.visible && !tiles.frustumCulled };
 };
 })();

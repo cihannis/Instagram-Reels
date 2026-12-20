@@ -115,10 +115,18 @@ await test('menüde başlar, dokununca oyun başlar', async page => {
 
 await test('otomatik oyuncu 60 m düşmeden gider', async page => {
   await startPlay(page, 7);
+  let geo20 = null;
   for (let i = 0; i < 200; i++) {
     const s = await G(page, 'g.state()');
     assert(s.mode === 'play', 'düştü: ' + s.reason + ' @' + s.dist);
-    if (s.dist >= 60) return;
+    // sokak kurulup yıkılırken geometri sayısı büyümemeli (bellek sızıntısı)
+    if (geo20 === null && s.dist >= 20) { await G(page, 'g.draw(1/60)'); geo20 = (await G(page, 'g.glInfo()')).geo; }
+    if (s.dist >= 60) {
+      await G(page, 'g.draw(1/60)');
+      const geo60 = (await G(page, 'g.glInfo()')).geo;
+      assert(geo60 - geo20 < 30, 'geometri sızıntısı: 20 m ' + geo20 + ' → 60 m ' + geo60);
+      return;
+    }
     await safeStep(page);
   }
   throw new Error('60 m\'ye ulaşamadı');
