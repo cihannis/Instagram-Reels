@@ -1,0 +1,187 @@
+// Terlikli Amca otomatik testleri: node oyun/terlikli-amca/test.mjs
+import { createRequire } from 'module';
+import path from 'path';
+import { fileURLToPath } from 'url';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const url = 'file://' + path.join(here, 'index.html');
+const FOOT = 0.12;
+
+let failed = 0;
+const results = [];
+async function test(name, fn) {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.__game, null, { timeout: 5000 });
+    await fn(page);
+    if (errors.length) throw new Error('Sayfa hatası: ' + errors.join(' | '));
+    results.push('PASS ' + name);
+  } catch (e) {
+    failed++;
+    results.push('FAIL ' + name + ' :: ' + e.message);
+  } finally {
+    await browser.close();
+  }
+}
+function assert(c, m) { if (!c) throw new Error(m); }
+
+const G = (page, expr, ...a) => page.evaluate(([expr, a]) => {
+  const g = window.__game;
+  return new Function('g', 'a', 'return (' + expr + ')')(g, a);
+}, [expr, a]);
+
+// Güvenli inişi hesaplayıp bir adım atar.
+async function safeStep(page) {
+  const s = await G(page, 'g.state()');
+  const hz = await G(page, 'g.hazards()');
+  const ok = r => {
+    const x = s.front + r;
+    return hz.every(h => x + FOOT + 0.05 <= h.x || x - FOOT - 0.05 >= h.x + h.w);
+  };
+  let best = null;
+  for (let r = 0.55; r <= 1.25; r += 0.01) if (ok(r)) { best = r; break; }
+  if (best === null) for (let r = 0.54; r >= 0.12; r -= 0.01) if (ok(r)) { best = r; break; }
+  assert(best !== null, 'güvenli iniş yok, front=' + s.front);
+  const t = (best - 0.10) / s.speed;
+  await G(page, 'g.press()');
+  await G(page, 'g.tick(a[0])', t);
+  await G(page, 'g.release()');
+  await G(page, 'g.tick(0.3)');
+}
+
+async function startPlay(page, seed = 7) {
+  await G(page, 'g.manual(true)');
+  await G(page, 'g.reset(a[0])', seed);
+  const s = await G(page, 'g.state()');
+  assert(s.mode === 'play', 'reset sonrası mod play olmalı, ' + s.mode);
+}
+
+await test('menüde başlar, dokununca oyun başlar', async page => {
+  let s = await G(page, 'g.state()');
+  assert(s.mode === 'menu', 'ilk mod menu olmalı: ' + s.mode);
+  await page.touchscreen.tap(195, 500);
+  s = await G(page, 'g.state()');
+  assert(s.mode === 'play', 'dokununca play olmalı: ' + s.mode);
+});
+
+await test('otomatik oyuncu 60 m düşmeden gider', async page => {
+  await startPlay(page, 7);
+  for (let i = 0; i < 200; i++) {
+    const s = await G(page, 'g.state()');
+    assert(s.mode === 'play', 'düştü: ' + s.reason + ' @' + s.dist);
+    if (s.dist >= 60) return;
+    await safeStep(page);
+  }
+  throw new Error('60 m\'ye ulaşamadı');
+});
+
+await test('farklı tohumlarda da çözülebilir (5×40 m)', async page => {
+  for (const seed of [1, 2, 3, 99, 12345]) {
+    await startPlay(page, seed);
+    for (let i = 0; i < 150; i++) {
+      const s = await G(page, 'g.state()');
+      assert(s.mode === 'play', 'seed ' + seed + ' düştü: ' + s.reason);
+      if (s.dist >= 40) break;
+      await safeStep(page);
+    }
+  }
+});
+
+await test('tehlikeye basınca düşer', async page => {
+  await startPlay(page, 7);
+  // ilk tehlikeye kadar güvenli yürü, sonra tam ortasına bas
+  for (let i = 0; i < 50; i++) {
+    const s = await G(page, 'g.state()');
+    const hz = (await G(page, 'g.hazards()')).filter(h => h.x > s.front);
+    const h = hz[0];
+    const r = h.x + h.w / 2 - s.front;
+    if (r >= 0.3 && r <= 1.2) {
+      await G(page, 'g.press()');
+      await G(page, 'g.tick(a[0])', (r - 0.10) / s.speed);
+      await G(page, 'g.release()');
+      await G(page, 'g.tick(0.3)');
+      const s2 = await G(page, 'g.state()');
+      assert(s2.mode === 'fall' || s2.mode === 'over', 'düşmedi: ' + s2.mode);
+      assert(s2.reason === h.type, 'sebep ' + h.type + ' olmalı: ' + s2.reason);
+      return;
+    }
+    await safeStep(page);
+  }
+  throw new Error('test edilecek tehlike bulunamadı');
+});
+
+await test('çok uzun tutunca split', async page => {
+  await startPlay(page, 7);
+  await G(page, 'g.press()');
+  await G(page, 'g.tick(3)');
+  const s = await G(page, 'g.state()');
+  assert(s.mode === 'fall' || s.mode === 'over', 'düşmedi: ' + s.mode);
+  assert(s.reason === 'split', 'sebep split olmalı: ' + s.reason);
+});
+
+await test('düşünce over moduna geçer, en iyi skor kalıcı', async page => {
+  await startPlay(page, 7);
+  for (let i = 0; i < 12; i++) await safeStep(page);
+  const d = (await G(page, 'g.state()')).dist;
+  assert(d > 3, 'ilerlemedi');
+  await G(page, 'g.press()');
+  await G(page, 'g.tick(3)');
+  await G(page, 'g.tick(3)');
+  let s = await G(page, 'g.state()');
+  assert(s.mode === 'over', 'over olmalı: ' + s.mode);
+  assert(s.best >= d, 'best güncellenmeli');
+  await page.reload();
+  await page.waitForFunction(() => !!window.__game, null, { timeout: 5000 });
+  s = await G(page, 'g.state()');
+  assert(s.best >= d, 'best yeniden yüklemede korunmalı: ' + s.best);
+});
+
+await test('pointercancel bırakma sayılır', async page => {
+  await startPlay(page, 7);
+  await page.evaluate(() => {
+    const c = document.querySelector('canvas');
+    c.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, bubbles: true, isPrimary: true }));
+  });
+  assert((await G(page, 'g.state()')).holding, 'basınca holding olmalı');
+  await G(page, 'g.tick(0.2)');
+  await page.evaluate(() => {
+    window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, bubbles: true }));
+  });
+  await G(page, 'g.tick(0.3)');
+  assert(!(await G(page, 'g.state()')).holding, 'cancel sonrası holding false olmalı');
+});
+
+await test('ikinci parmak yok sayılır', async page => {
+  await startPlay(page, 7);
+  await page.evaluate(() => {
+    const c = document.querySelector('canvas');
+    c.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, bubbles: true, isPrimary: true }));
+    c.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 2, bubbles: true, isPrimary: false }));
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 2, bubbles: true }));
+  });
+  assert((await G(page, 'g.state()')).holding, 'ikinci parmağın kalkması bırakma sayılmamalı');
+});
+
+await test('arka plana atılınca duraklar ve parmak kalkmış sayılır', async page => {
+  await startPlay(page, 7);
+  await G(page, 'g.press()');
+  await G(page, 'g.tick(0.2)');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const s = await G(page, 'g.state()');
+  assert(!s.holding, 'holding false olmalı');
+  assert(s.paused, 'duraklamalı');
+  assert(s.mode === 'play', 'düşmemeli: ' + s.mode);
+});
+
+console.log(results.join('\n'));
+process.exit(failed ? 1 : 0);
