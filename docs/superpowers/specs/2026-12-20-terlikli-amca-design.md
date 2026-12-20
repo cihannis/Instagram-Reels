@@ -1,33 +1,30 @@
-# Fırlat — web oyunu (1. aşama) tasarımı
+# Terlikli Amca — web oyunu (1. aşama) tasarımı
 
 ## Amaç
-Google Play'de ücretsiz yayınlanıp AdMob reklamıyla gelir getirecek basit, fizik tabanlı bir mobil oyun.
-1. aşama: telefonda linkten oynanabilen web oyunu. 2. aşama (ayrı iş): Android paketi + AdMob.
+Google Play'de ücretsiz yayınlanıp AdMob reklamıyla gelir getirecek basit, fizik tabanlı mobil oyun.
+1. aşama: telefonda linkten oynanabilen web oyunu. 2. aşama (ayrı iş): Android paketi (Capacitor) + AdMob.
+Komik düşüşler Instagram Reels için de içerik olur.
 
-## Hedefler
-- Tek kontrol: topa bas, geri çek, bırak (sapan mantığı). Çekme miktarı = güç.
-- Çekerken noktalı yörünge önizlemesi.
-- Top yer çekimiyle uçar, duvar/engellerden seker; kovaya girince bölüm biter.
-- 10 bölüm: 1–3 düz atış, 4–7 duvarlar/sektirme, 8–10 hareketli engel + zıplatan yay.
-- Atış sayısına göre 1–3 yıldız; ilerleme cihazda saklanır (localStorage).
-- Dikey ekran, sade renkli görünüm, kodla üretilen yumuşak sesler (WebAudio), başarıda konfeti.
-- Arayüz Türkçe.
-
-## Hedef dışı
-- Reklam, mağaza, hesap, internet bağlantısı (1. aşamada yok).
-- Var olan bir oyunun kopyası (karakter, görsel, bölüm) — özgün tasarım.
+## Oynanış (onaylandı)
+- Tür: adım atma / ragdoll yürüme (Steppy Pants türünde) — ama ÖZGÜN: ad, karakter, görünüm kopyalanmaz.
+- Kontrol: bas-tut-bırak. Basılı tutunca öndeki bacak kalkar ve ileri uzanır (tuttukça adım uzar); bırakınca ayak yere iner. Sonra sıra diğer bacağa geçer.
+- Karakter: bıyıklı, terlikli, elinde file poşetli amca; mahalle arasından pazara yürüyor.
+- Zemin: kaldırım taşları. Basılmaması gerekenler: taş çatlakları, muz kabuğu, su birikintisi, uyuyan kedi. İleride: bozuk kaldırım, merdiven, simitçi tezgâhı.
+- Yanlış basınca / dengesini kaybedince ragdoll fiziğiyle komik düşüş → oyun biter.
+- Sonsuz: skor = metre, en iyi skor cihazda (localStorage). Yavaş yavaş zorlaşır.
+- 2. aşamada: "Reklam izle, kaldığın yerden devam et" (ödüllü reklam).
 
 ## Kısıtlar
-- Tamamen ücretsiz; dış kütüphane/CDN yok (çevrimdışı çalışmalı, Android'e sarılabilmeli).
-- Tek HTML dosyası; dokunmatik öncelikli, fareyle de çalışır.
-- Farklı ekran boyutlarında aynı oynanış (sabit mantıksal dünya, ölçekleme).
+- Tamamen ücretsiz; dış kütüphane/CDN yok, çevrimdışı çalışır.
+- Tek HTML dosyası, dikey ekran, dokunmatik öncelikli (fare/klavye de çalışır).
+- Kodla üretilen yumuşak sesler (WebAudio), çizimler kodla (canvas). Arayüz Türkçe.
 
 ## Yaklaşımlar
-- **A) HTML5 web oyunu → sonra Capacitor ile Android + AdMob eklentisi** — seçildi. Linkten anında denenir, hızlı yineleme, GitHub Actions'ta paketlenebilir.
-- B) Godot — fizik güçlü ama her denemede derle-kur gerekir, AdMob topluluk eklentisi; telefondan çalışan kullanıcıya yavaş.
-- C) TWA (web sarmalayıcı) — AdMob desteklemiyor, elendi.
+- **A) HTML5 web oyunu → sonra Capacitor + AdMob** — seçildi (linkten anında denenir, GitHub Actions'ta paketlenir).
+- B) Godot — derle-kur döngüsü telefondan yavaş. C) TWA — AdMob yok, elendi.
 
 ## Yapımcıya bırakılan (benim kararlarım)
-- Fizik: küçük, kendi yazdığımız çember–doğru parçası çarpışma motoru (sabit zaman adımı), Matter.js yok.
-- Dosya: `oyun/firlat/index.html`; oynanabilir link claude.ai artifact olarak yayınlanır.
-- Doğrulama: Playwright ile her bölümün çözülebilir olduğunu (en az bir atışın kovaya girdiğini) otomatik test.
+- Fizik: kendi küçük Verlet ragdoll motoru (noktalar + çubuk kısıtları + zemin çarpışması), sabit zaman adımı.
+- Yürürken gövde kinematik/yarı-fizik sürülür; düşüşte tam ragdoll'a geçilir (kontrol edilebilirlik için).
+- Dosya: `oyun/terlikli-amca/index.html`; oynanabilir link claude.ai artifact olarak yayınlanır.
+- Doğrulama: Playwright ile otomatik oynayan test (doğru zamanlamayla engel atlayıp ilerleyebildiğini, tehlikeye basınca düştüğünü) + ekran görüntüsü kontrolü.
