@@ -183,5 +183,39 @@ await test('arka plana atılınca duraklar ve parmak kalkmış sayılır', async
   assert(s.mode === 'play', 'düşmemeli: ' + s.mode);
 });
 
+await test('dükkânlar sokak boyunca çıkar ve esnaf selam verir', async page => {
+  await startPlay(page, 7);
+  const shops = await G(page, 'g.shops()');
+  assert(shops.length >= 2, 'en az 2 dükkân olmalı: ' + shops.length);
+  const types = new Set(shops.map(s => s.type));
+  assert([...types].every(t => ['bakkal', 'manav', 'kahve', 'simit', 'berber'].includes(t)), 'bilinmeyen tür');
+  const first = shops[0];
+  for (let i = 0; i < 80; i++) {
+    const s = await G(page, 'g.state()');
+    if (s.front > first.x + first.w + 1) break;
+    await safeStep(page);
+  }
+  const after = (await G(page, 'g.shops()')).find(x => x.x === first.x);
+  assert(after.greeted, 'esnaf önünden geçerken selam vermeli');
+});
+
+await test('dükkân önünde düşünce esnaf tepki verir ve bitiş ekranında anılır', async page => {
+  await startPlay(page, 7);
+  const first = (await G(page, 'g.shops()'))[0];
+  for (let i = 0; i < 80; i++) {
+    const s = await G(page, 'g.state()');
+    if (s.front > first.x + first.w / 2 - 0.5) break;
+    await safeStep(page);
+  }
+  await G(page, 'g.press()');
+  await G(page, 'g.tick(3)');
+  const sh = (await G(page, 'g.shops()')).find(x => x.x === first.x);
+  assert(['shock', 'laugh'].includes(sh.state), 'esnaf şaşırmalı/gülmeli: ' + sh.state);
+  await G(page, 'g.tick(3)');
+  const s = await G(page, 'g.state()');
+  assert(s.mode === 'over', 'over olmalı');
+  assert(s.witness && s.witness.length > 3, 'tanık adı olmalı: ' + s.witness);
+});
+
 console.log(results.join('\n'));
 process.exit(failed ? 1 : 0);

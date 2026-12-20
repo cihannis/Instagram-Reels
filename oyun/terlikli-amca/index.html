@@ -67,6 +67,7 @@ const S = {
   hazards: [], nextHX: 0, rng: null,
   reason: null, fallT: 0, rag: null,
   best: 0, newBest: false, steps: 0, relief: 0,
+  shops: [], nextShopX: 4, shopRng: null, witness: null,
   time: 0, camX: 0, shake: 0,
   particles: [], milestone: 50, popups: [],
   overT: 0
@@ -122,7 +123,9 @@ function reset(seed) {
   S.reason = null; S.fallT = 0; S.rag = null; S.newBest = false; S.steps = 0;
   S.particles = []; S.popups = []; S.milestone = 50; S.overT = 0; S.relief = 0;
   S.camX = 0.2;
+  S.shops = []; S.nextShopX = 3.2; S.shopRng = mulberry32((seed ^ 0x5eed) >>> 0); S.witness = null;
   genHazards(front() + 20);
+  genShops(front() + 25);
 }
 function press() {
   if (S.mode !== 'play' || S.paused || S.holding || S.landing) return;
@@ -153,6 +156,7 @@ function land() {
     S.milestone += 50;
   }
   genHazards(front() + 20);
+  genShops(front() + 25);
 }
 
 function fall(reason, h) {
@@ -160,6 +164,7 @@ function fall(reason, h) {
   S.holding = false; S.landing = null;
   S.rag = makeRagdoll(poseNow(), reason);
   Sound.fall(reason);
+  shopsWitness();
   if (reason === 'puddle') splash(h.x + h.w / 2, 18, '#7cc4f2');
   if (reason === 'cat') splash(h.x + h.w / 2, 10, '#f2a65a');
 }
@@ -169,7 +174,7 @@ function gameOver() {
   if (d > S.best) {
     S.newBest = S.best > 0.5; S.best = d;
     try { localStorage.setItem(BEST_KEY, String(d)); } catch (e) {}
-    if (S.newBest) { Sound.record(); confetti(); }
+    if (S.newBest) { Sound.record(); confetti(); shopsCheer(); }
   }
 }
 
@@ -195,6 +200,7 @@ function step(dt) {
     if (S.rag) stepRagdoll(S.rag, dt);
   }
   for (const h of S.hazards) if (h.hit) h.hitT += dt;
+  stepShops(dt);
   stepParticles(dt);
   for (const p of S.popups) p.t += dt;
   if (S.relief > 0) S.relief = Math.max(0, S.relief - dt);
@@ -460,6 +466,10 @@ const Sound = (() => {
     lift() {
       const c = ctx(); if (!c) return;
       noise(c.currentTime, 0.22, 'bandpass', 700, 2200, 0.9, 0.05, 0.07);
+    },
+    hey() {
+      const c = ctx(); if (!c) return; const t = c.currentTime;
+      osc(t, 0.12, 'triangle', 520, 600, 0.05, 0.01); osc(t + 0.13, 0.18, 'triangle', 660, 560, 0.05, 0.01);
     },
     ding() {
       const c = ctx(); if (!c) return; const t = c.currentTime;
@@ -1095,6 +1105,274 @@ function drawAmca(p) {
   drawBag(p.handF);
   hand(p.handF, SKIN);
 }
+// ---------- Dükkânlar ve esnaf ----------
+const SHOP_TYPES = {
+  bakkal: { sign: 'BAKKAL', name: 'Bakkal Hasan', wall: '#f3e2c0', awn: ['#d62828', '#fff'], w: 2.4,
+    greet: ['Günaydın hacı abi!', 'Ekmek taze, al bi tane!', 'Hayırlı sabahlar!'] },
+  manav: { sign: 'MANAV', name: 'Manav Ali', wall: '#e5f0d0', awn: ['#2a9d4a', '#fff'], w: 2.6,
+    greet: ['Domatesler taze abi!', 'Kilosu bi lira, gel gel!', 'Sefa geldin!'] },
+  kahve: { sign: 'KAHVEHANE', name: 'Kahvedeki dayılar', wall: '#e8d3b0', awn: ['#7a4a1f', '#f3e2c0'], w: 3.0,
+    greet: ['Gel bi çay iç!', 'Bi el tavla?', 'Nereye böyle hızlı?'] },
+  simit: { sign: 'SİMİT', name: 'Simitçi Rıza', wall: '#fbe3c4', awn: ['#e76f51', '#fff'], w: 2.2,
+    greet: ['Sıcak simit!', 'Susamlı mı olsun?', 'Gevrek gevrek abi!'] },
+  berber: { sign: 'BERBER', name: 'Berber Cemil', wall: '#dfe7f2', awn: ['#1d3557', '#fff'], w: 2.2,
+    greet: ['Sakal tıraşı var mı?', 'Bıyıklar efsane abi!', 'Kasketi çıkar, keselim!'] }
+};
+const WARN = ['Aman dikkat!', 'Ooo yavaş!', 'Bacak koptu koptu!'];
+const SHOCK = ['Eyvah!', 'Geçmiş olsun!', 'Aman Allahım!'];
+const LAUGH = ['Hah hah hah!', 'Kim sağlam ki!', 'Hih hi hi!'];
+
+function genShops(upTo) {
+  while (S.nextShopX < upTo) {
+    const r = S.shopRng;
+    const keys = Object.keys(SHOP_TYPES);
+    let type = keys[Math.floor(r() * keys.length)];
+    if (S.shops.length && S.shops[S.shops.length - 1].type === type) type = keys[(keys.indexOf(type) + 1) % keys.length];
+    const w = SHOP_TYPES[type].w;
+    S.shops.push({ x: S.nextShopX, w, type, state: 'idle', said: null, sayT: 0, greeted: false, warned: false, react: 0 });
+    S.nextShopX += w + 5 + r() * 7;
+  }
+  const f = front();
+  while (S.shops.length && S.shops[0].x + S.shops[0].w < f - 10) S.shops.shift();
+}
+const keeperX = sh => sh.x + sh.w * 0.72;
+function say(sh, list, state, dur = 1.8) {
+  sh.said = list[Math.floor(Math.random() * list.length)];
+  sh.sayT = dur; sh.state = state; sh.react = 0;
+}
+function stepShops(dt) {
+  const f = front();
+  for (const sh of S.shops) {
+    sh.react += dt;
+    if (sh.sayT > 0) { sh.sayT -= dt; if (sh.sayT <= 0 && S.mode === 'play') { sh.said = null; sh.state = 'idle'; } }
+    if (S.mode !== 'play') continue;
+    const d = keeperX(sh) - f;
+    if (!sh.greeted && d < 1.6 && d > -1.0) { sh.greeted = true; say(sh, SHOP_TYPES[sh.type].greet, 'greet'); Sound.hey(); }
+    if (S.holding && S.reach > 1.12 && !sh.warned && Math.abs(d) < 2.5) { sh.warned = true; say(sh, WARN, 'warn', 1.4); }
+    if (!S.holding) sh.warned = false;
+  }
+}
+function shopsWitness() {
+  const f = front();
+  let best = null, bd = 4.5;
+  for (const sh of S.shops) { const d = Math.abs(keeperX(sh) - f); if (d < bd) { bd = d; best = sh; } }
+  if (best) {
+    if (best.type === 'kahve') say(best, LAUGH, 'laugh', 99); else say(best, SHOCK, 'shock', 99);
+    S.witness = SHOP_TYPES[best.type].name;
+  }
+  // diğerleri sussun
+  for (const sh of S.shops) if (sh !== best && sh.state !== 'idle') { sh.state = 'idle'; sh.said = null; }
+}
+function shopsCheer() {
+  const f = front();
+  for (const sh of S.shops) if (Math.abs(keeperX(sh) - f) < 5) { say(sh, ['Bravo hacı abi!', 'Helal olsun!', 'Rekor!'], 'clap', 99); }
+}
+
+// --- çizim ---
+function drawShopFacade(sh) {
+  const T = SHOP_TYPES[sh.type];
+  const [x0, by] = pl(sh.x, 0.55), [x1] = pl(sh.x + sh.w, 0.55);
+  if (x1 < -20 || x0 > W + 20) return;
+  const H1 = 2.5 * SC, top = by - H1, w = x1 - x0;
+  g.lineJoin = 'round';
+  g.fillStyle = T.wall; g.strokeStyle = OUT; g.lineWidth = 3;
+  g.fillRect(x0, top, w, H1); g.strokeRect(x0, top, w, H1);
+  // tabela
+  const sy0 = top + SC * 0.12, sh0 = SC * 0.38;
+  g.fillStyle = '#1f2a44'; g.fillRect(x0 + w * 0.08, sy0, w * 0.84, sh0); g.strokeRect(x0 + w * 0.08, sy0, w * 0.84, sh0);
+  g.font = `900 ${Math.round(Math.min(sh0 * 0.62, w * 0.84 / (T.sign.length * 0.68)))}px ${FONT}`;
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffd166';
+  g.fillText(T.sign, x0 + w / 2, sy0 + sh0 / 2 + 1);
+  // vitrin + kapı
+  const wy = top + SC * 0.95, wh = SC * 1.1, ww = w * 0.55;
+  g.fillStyle = '#bfe3f2'; g.fillRect(x0 + w * 0.06, wy, ww, wh); g.strokeRect(x0 + w * 0.06, wy, ww, wh);
+  drawWindowGoods(sh.type, x0 + w * 0.06, wy, ww, wh);
+  g.fillStyle = 'rgba(255,255,255,0.35)';
+  g.beginPath(); g.moveTo(x0 + w * 0.1, wy + wh); g.lineTo(x0 + w * 0.22, wy); g.lineTo(x0 + w * 0.28, wy); g.lineTo(x0 + w * 0.16, wy + wh); g.fill();
+  const dx = x0 + w * 0.68, dw = w * 0.26, dy = top + SC * 0.75;
+  g.fillStyle = '#6b4226'; g.fillRect(dx, dy, dw, by - dy); g.strokeRect(dx, dy, dw, by - dy);
+  g.fillStyle = '#bfe3f2'; g.fillRect(dx + dw * 0.15, dy + SC * 0.1, dw * 0.7, SC * 0.55);
+  g.fillStyle = '#e8c27a'; g.beginPath(); g.arc(dx + dw * 0.8, dy + SC * 0.95, SC * 0.03, 0, 7); g.fill();
+  // tente
+  const ay = top + SC * 0.62, ah = SC * 0.3, n = 7;
+  for (let k = 0; k < n; k++) {
+    g.fillStyle = T.awn[k % 2];
+    g.beginPath();
+    g.moveTo(x0 + w * k / n, ay); g.lineTo(x0 + w * (k + 1) / n, ay);
+    g.lineTo(x0 + w * (k + 1) / n + SC * 0.06, ay + ah); g.lineTo(x0 + w * k / n + SC * 0.06, ay + ah); g.fill();
+  }
+  g.strokeRect(x0, ay, w + SC * 0.06, ah);
+  for (let k = 0; k < n; k++) { g.fillStyle = T.awn[k % 2]; g.beginPath(); g.arc(x0 + w * (k + 0.5) / n + SC * 0.06, ay + ah, w / n / 2, 0, Math.PI); g.fill(); g.stroke(); }
+  // berber direği
+  if (sh.type === 'berber') {
+    const px = x0 + w * 0.64, py = top + SC * 1.05, ph = SC * 0.7, pw = SC * 0.12;
+    g.save(); g.beginPath(); g.rect(px - pw / 2, py, pw, ph); g.clip();
+    g.fillStyle = '#fff'; g.fillRect(px - pw / 2, py, pw, ph);
+    const o = (S.time * SC * 0.4) % (SC * 0.2);
+    g.fillStyle = '#d62828';
+    for (let k = -2; k < 8; k++) { const yy = py + k * SC * 0.2 + o; g.beginPath(); g.moveTo(px - pw / 2, yy); g.lineTo(px + pw / 2, yy - SC * 0.08); g.lineTo(px + pw / 2, yy - SC * 0.03); g.lineTo(px - pw / 2, yy + SC * 0.05); g.fill(); }
+    g.restore(); g.strokeRect(px - pw / 2, py, pw, ph);
+  }
+}
+function drawWindowGoods(type, x, y, w, h) {
+  const cols = ['#e63946', '#f4a261', '#2a9d8f', '#e9c46a', '#457b9d', '#8ac926'];
+  g.lineWidth = 1.5; g.strokeStyle = 'rgba(0,0,0,0.4)';
+  if (type === 'bakkal') {
+    for (let r = 0; r < 3; r++) {
+      const yy = y + h * (0.3 + r * 0.3);
+      g.fillStyle = '#9c6b3c'; g.fillRect(x + 3, yy, w - 6, 3);
+      for (let k = 0; k < 6; k++) { g.fillStyle = cols[(k + r * 2) % 6]; const bw = (w - 10) / 7; g.fillRect(x + 5 + k * bw * 1.15, yy - h * 0.18, bw * 0.8, h * 0.18); }
+    }
+  } else if (type === 'manav') {
+    for (let k = 0; k < 10; k++) { g.fillStyle = cols[k % 3 === 0 ? 0 : k % 3 === 1 ? 5 : 1]; g.beginPath(); g.arc(x + w * (0.1 + (k % 5) * 0.2), y + h * (k < 5 ? 0.55 : 0.8), h * 0.08, 0, 7); g.fill(); }
+  } else if (type === 'kahve') {
+    for (let k = 0; k < 4; k++) drawTea(x + w * (0.15 + k * 0.23), y + h * 0.7, SC * 0.9);
+  } else if (type === 'simit') {
+    for (let k = 0; k < 6; k++) drawSimit(x + w * (0.18 + (k % 3) * 0.32), y + h * (k < 3 ? 0.4 : 0.75), SC * 0.11);
+  } else {
+    g.fillStyle = '#7a4a2a'; g.fillRect(x + w * 0.25, y + h * 0.55, w * 0.5, h * 0.25);
+    g.fillStyle = '#e8f2fb'; g.beginPath(); g.ellipse(x + w * 0.5, y + h * 0.3, w * 0.2, h * 0.18, 0, 0, 7); g.fill(); g.stroke();
+  }
+}
+function drawTea(x, y, s) {
+  g.fillStyle = '#c1440e'; g.strokeStyle = OUT; g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(x - s * 0.04, y - s * 0.12); g.quadraticCurveTo(x - s * 0.02, y - s * 0.04, x - s * 0.035, y); g.lineTo(x + s * 0.035, y); g.quadraticCurveTo(x + s * 0.02, y - s * 0.04, x + s * 0.04, y - s * 0.12); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = '#ddd'; g.beginPath(); g.ellipse(x, y + s * 0.01, s * 0.07, s * 0.015, 0, 0, 7); g.fill(); g.stroke();
+}
+function drawSimit(x, y, r) {
+  g.strokeStyle = '#b5651d'; g.lineWidth = r * 0.6;
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
+  g.strokeStyle = OUT; g.lineWidth = 1.5;
+  g.beginPath(); g.arc(x, y, r * 1.3, 0, 7); g.stroke(); g.beginPath(); g.arc(x, y, r * 0.7, 0, 7); g.stroke();
+  g.fillStyle = '#fff3c4'; for (let k = 0; k < 6; k++) { const a = k * 1.05; g.fillRect(x + Math.cos(a) * r - 1, y + Math.sin(a) * r - 1, 2, 2); }
+}
+// esnaf figürü (yan dönük, amcaya bakar)
+function drawKeeper(cx, by, type, state, t, face, variant = 0) {
+  const s = SC, R = s * 0.17;
+  const jump = state === 'shock' ? Math.max(0, Math.sin(Math.min(t, 0.6) / 0.6 * Math.PI)) * s * 0.25 : 0;
+  const shake = state === 'laugh' ? Math.sin(t * 30) * 2 : 0;
+  const sitting = type === 'bakkal' || type === 'kahve';
+  g.save(); g.translate(cx + shake, by - jump); g.scale(face, 1);
+  g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = OUT; g.lineWidth = 3;
+  const coat = { bakkal: '#f4f4f4', manav: '#2a9d4a', kahve: variant ? '#6d597a' : '#355070', simit: '#f4f4f4', berber: '#ffffff' }[type];
+  const hip = sitting ? -s * 0.48 : -s * 0.82;
+  // tabure / sandalye
+  if (sitting) {
+    g.fillStyle = '#8b5a2b'; g.fillRect(-s * 0.2, hip, s * 0.32, s * 0.05); g.strokeRect(-s * 0.2, hip, s * 0.32, s * 0.05);
+    g.beginPath(); g.moveTo(-s * 0.17, hip); g.lineTo(-s * 0.17, 0); g.moveTo(s * 0.09, hip); g.lineTo(s * 0.09, 0); g.stroke();
+  }
+  // bacaklar
+  const leg = (x0, x1, y1) => { g.strokeStyle = OUT; g.lineWidth = s * 0.11 + 5; g.beginPath(); g.moveTo(x0, hip); g.lineTo(x1, y1); g.lineTo(x1 + (sitting ? 0 : 0), 0); g.stroke(); g.strokeStyle = '#3d405b'; g.lineWidth = s * 0.11; g.stroke(); };
+  if (sitting) { leg(0, s * 0.22, hip); leg(-s * 0.03, s * 0.2, hip + s * 0.02); }
+  else { leg(-s * 0.04, -s * 0.06, -s * 0.4); leg(s * 0.04, s * 0.07, -s * 0.4); }
+  g.fillStyle = '#3b2614'; g.beginPath(); g.ellipse((sitting ? s * 0.25 : -s * 0.03), -s * 0.03, s * 0.09, s * 0.04, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse((sitting ? s * 0.23 : s * 0.1), -s * 0.03, s * 0.09, s * 0.04, 0, 0, 7); g.fill();
+  // gövde
+  const top = hip - s * 0.52;
+  g.fillStyle = coat; g.strokeStyle = OUT; g.lineWidth = 3;
+  g.beginPath(); g.roundRect ? g.roundRect(-s * 0.15, top, s * 0.3, hip - top + s * 0.04, s * 0.1) : g.rect(-s * 0.15, top, s * 0.3, hip - top); g.fill(); g.stroke();
+  if (type === 'bakkal' || type === 'simit') { g.fillStyle = '#e9edf2'; g.fillRect(s * 0.02, top + s * 0.15, s * 0.12, hip - top - s * 0.1); g.strokeRect(s * 0.02, top + s * 0.15, s * 0.12, hip - top - s * 0.1); }
+  if (type === 'manav') { g.fillStyle = '#1f7a3a'; g.fillRect(-s * 0.15, top + s * 0.2, s * 0.3, s * 0.06); }
+  // kollar
+  const sh = { x: s * 0.02, y: top + s * 0.08 };
+  const arm = (ex, ey, hx, hy) => {
+    g.strokeStyle = OUT; g.lineWidth = s * 0.08 + 5; g.beginPath(); g.moveTo(sh.x, sh.y); g.lineTo(ex, ey); g.lineTo(hx, hy); g.stroke();
+    g.strokeStyle = coat; g.lineWidth = s * 0.08; g.stroke();
+    g.fillStyle = '#f1c27d'; g.lineWidth = 2.5; g.strokeStyle = OUT; g.beginPath(); g.arc(hx, hy, s * 0.045, 0, 7); g.fill(); g.stroke();
+  };
+  const hy0 = top - R * 1.1;
+  if (state === 'greet') {
+    const wv = Math.sin(t * 14) * s * 0.06;
+    arm(s * 0.12, sh.y - s * 0.12, s * 0.18 + wv, sh.y - s * 0.35);
+    arm(s * 0.04, sh.y + s * 0.2, s * 0.06, sh.y + s * 0.38);
+  } else if (state === 'warn') {
+    arm(s * 0.18, sh.y + s * 0.02, s * 0.36, sh.y - s * 0.05);
+    arm(s * 0.16, sh.y + s * 0.08, s * 0.34, sh.y + s * 0.04);
+  } else if (state === 'shock') {
+    arm(s * 0.16, sh.y - s * 0.12, s * 0.12, hy0 - R * 0.3);
+    arm(-s * 0.12, sh.y - s * 0.12, -s * 0.08, hy0 - R * 0.3);
+  } else if (state === 'laugh') {
+    arm(s * 0.14, sh.y + s * 0.15, s * 0.05, sh.y + s * 0.28);
+    arm(-s * 0.1, sh.y + s * 0.15, s * 0.0, sh.y + s * 0.3);
+  } else if (state === 'clap') {
+    const c = Math.abs(Math.sin(t * 12)) * s * 0.06;
+    arm(s * 0.16, sh.y + s * 0.02, s * 0.28, sh.y - s * 0.08 - c);
+    arm(s * 0.14, sh.y + s * 0.06, s * 0.28, sh.y - s * 0.08 + c);
+  } else {
+    if (type === 'kahve') { arm(s * 0.14, sh.y + s * 0.15, s * 0.3, sh.y + s * 0.12); }
+    else if (type === 'berber') { arm(s * 0.14, sh.y + s * 0.15, s * 0.28, sh.y + s * 0.05); drawScissors(s * 0.32, sh.y + s * 0.02, t); }
+    else if (type === 'simit') { arm(s * 0.14, sh.y + s * 0.18, s * 0.26, sh.y + s * 0.15); drawSimit(s * 0.33, sh.y + s * 0.1, s * 0.07); }
+    else { arm(s * 0.06, sh.y + s * 0.22, s * 0.1, sh.y + s * 0.4); }
+    arm(-s * 0.04, sh.y + s * 0.22, -s * 0.02, sh.y + s * 0.4);
+  }
+  // kafa
+  const hx = s * 0.03, hy = hy0;
+  g.fillStyle = '#f1c27d'; g.strokeStyle = OUT; g.lineWidth = 3;
+  g.beginPath(); g.arc(hx, hy, R, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = '#e0a868'; g.beginPath(); g.ellipse(hx + R * 0.95, hy + R * 0.1, R * 0.25, R * 0.2, 0, 0, 7); g.fill(); g.stroke();
+  // saç / şapka
+  if (type === 'simit') { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(hx, hy - R * 0.7, R * 0.9, R * 0.45, 0, Math.PI, 0); g.fill(); g.stroke(); }
+  else if (type === 'kahve') { g.fillStyle = variant ? '#ddd' : '#555'; g.beginPath(); g.arc(hx, hy - R * 0.1, R, Math.PI * 1.05, Math.PI * 1.95); g.fill(); }
+  else if (type === 'manav') { g.fillStyle = '#c0392b'; g.beginPath(); g.ellipse(hx, hy - R * 0.6, R * 0.95, R * 0.45, 0, Math.PI, 0); g.fill(); g.stroke(); g.fillRect(hx, hy - R * 0.68, R * 1.3, R * 0.15); }
+  else { g.fillStyle = type === 'berber' ? '#2b2b2b' : '#6b4a2b'; g.beginPath(); g.arc(hx, hy - R * 0.1, R, Math.PI * 1.0, Math.PI * 2.0); g.fill(); }
+  // yüz
+  g.strokeStyle = OUT; g.lineWidth = 2.5;
+  const e1 = [hx + R * 0.35, hy - R * 0.12], e2 = [hx + R * 0.7, hy - R * 0.12];
+  for (const [ex, ey] of [e1, e2]) {
+    if (state === 'laugh' || state === 'greet' || state === 'clap') { g.beginPath(); g.arc(ex, ey + R * 0.05, R * 0.12, Math.PI + 0.3, -0.3); g.stroke(); }
+    else { const big = state === 'shock' ? 1.6 : 1; g.fillStyle = '#fff'; g.beginPath(); g.arc(ex, ey, R * 0.13 * big, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#222'; g.beginPath(); g.arc(ex + R * 0.04, ey, R * 0.06, 0, 7); g.fill(); }
+  }
+  if (type !== 'berber' && type !== 'simit') { g.fillStyle = '#3b3b3b'; g.beginPath(); g.ellipse(hx + R * 0.65, hy + R * 0.38, R * 0.32, R * 0.1, 0, 0, 7); g.fill(); }
+  const mx = hx + R * 0.62, my = hy + R * 0.58;
+  if (state === 'shock') { g.fillStyle = '#6b1f1f'; g.beginPath(); g.ellipse(mx, my, R * 0.12, R * 0.17, 0, 0, 7); g.fill(); g.stroke(); }
+  else if (state === 'laugh' || state === 'greet' || state === 'clap') { g.fillStyle = '#6b1f1f'; g.beginPath(); g.arc(mx, my - R * 0.05, R * 0.2, 0.1, Math.PI - 0.1); g.closePath(); g.fill(); g.stroke(); }
+  else if (state === 'warn') { g.fillStyle = '#6b1f1f'; g.beginPath(); g.ellipse(mx, my, R * 0.1, R * 0.08, 0, 0, 7); g.fill(); }
+  else { g.beginPath(); g.arc(mx, my - R * 0.12, R * 0.15, 0.4, Math.PI - 0.4); g.stroke(); }
+  g.restore();
+}
+function drawScissors(x, y, t) {
+  const a = Math.abs(Math.sin(t * 8)) * 0.5;
+  g.strokeStyle = '#9aa5b1'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(x, y); g.lineTo(x + SC * 0.15 * Math.cos(-a), y + SC * 0.15 * Math.sin(-a)); g.moveTo(x, y); g.lineTo(x + SC * 0.15 * Math.cos(a), y + SC * 0.15 * Math.sin(a)); g.stroke();
+}
+function drawShopFront(sh) {
+  const kx = keeperX(sh);
+  const [px, py] = pl(kx, 0.38);
+  if (px < -SC * 2 || px > W + SC * 2) return;
+  const face = (S.rag ? S.rag.pts.hip.x : S.pelvis.x) < kx ? -1 : 1;
+  // dükkân önü eşyaları
+  if (sh.type === 'manav') {
+    const [cx, cy] = pl(sh.x + sh.w * 0.25, 0.4);
+    for (let k = 0; k < 2; k++) {
+      const x = cx + k * SC * 0.42;
+      g.fillStyle = '#c69c6d'; g.strokeStyle = OUT; g.lineWidth = 2.5;
+      g.fillRect(x - SC * 0.18, cy - SC * 0.22, SC * 0.36, SC * 0.22); g.strokeRect(x - SC * 0.18, cy - SC * 0.22, SC * 0.36, SC * 0.22);
+      g.fillStyle = k ? '#f39c12' : '#e63946';
+      for (let j = 0; j < 4; j++) { g.beginPath(); g.arc(x - SC * 0.12 + j * SC * 0.08, cy - SC * 0.24, SC * 0.045, 0, 7); g.fill(); g.stroke(); }
+    }
+  }
+  if (sh.type === 'kahve') {
+    const [tx, ty] = pl(sh.x + sh.w * 0.42, 0.38);
+    // masa + tavla
+    g.fillStyle = '#8b5a2b'; g.strokeStyle = OUT; g.lineWidth = 2.5;
+    g.fillRect(tx - SC * 0.25, ty - SC * 0.5, SC * 0.5, SC * 0.05); g.strokeRect(tx - SC * 0.25, ty - SC * 0.5, SC * 0.5, SC * 0.05);
+    g.beginPath(); g.moveTo(tx, ty - SC * 0.45); g.lineTo(tx, ty); g.stroke();
+    g.fillStyle = '#d4a373'; g.fillRect(tx - SC * 0.17, ty - SC * 0.56, SC * 0.34, SC * 0.06); g.strokeRect(tx - SC * 0.17, ty - SC * 0.56, SC * 0.34, SC * 0.06);
+    drawTea(tx - SC * 0.2, ty - SC * 0.5, SC * 0.9); drawTea(tx + SC * 0.2, ty - SC * 0.5, SC * 0.9);
+    drawKeeper(tx - SC * 0.5, ty, 'kahve', sh.state, sh.react, 1, 1);
+    drawKeeper(px, py, 'kahve', sh.state, sh.react + 0.2, face);
+    return;
+  }
+  drawKeeper(px, py, sh.type, sh.state, sh.react, face);
+}
+function drawShopBubbles() {
+  for (const sh of S.shops) {
+    if (!sh.said) continue;
+    const [px, py] = pl(keeperX(sh), 0.38);
+    if (px < -SC * 2 || px > W + SC * 2) continue;
+    bubble(px, py - SC * (sh.type === 'kahve' || sh.type === 'bakkal' ? 1.55 : 1.95), sh.said, '#fffbe8');
+  }
+}
+
 function bagPoint(hand) {
   const L = 0.24;
   if (!S.bag) S.bag = { x: hand.x, y: hand.y - L, px: hand.x, py: hand.y - L };
@@ -1190,13 +1468,14 @@ function drawMenu() {
 function drawOver() {
   const k = Math.min(1, S.overT / 0.35);
   g.fillStyle = `rgba(20,25,40,${0.45 * k})`; g.fillRect(0, 0, W, H);
-  const cw = Math.min(W - 40, 340), ch = 250, cx = (W - cw) / 2, cy = H * 0.24 + (1 - k) * 40;
+  const cw = Math.min(W - 40, 340), ch = S.witness ? 285 : 250, cx = (W - cw) / 2, cy = H * 0.24 + (1 - k) * 40;
   g.globalAlpha = k;
   card(cx, cy, cw, ch);
   txt(LINES[S.reason] || 'Düştün!', W / 2, cy + 40, 30, '#e63946', 900, 'center', false);
   txt(TIPS[S.reason] || '', W / 2, cy + 76, 16, '#555', 700, 'center', false);
   txt(Math.floor(front()) + ' m', W / 2, cy + 130, 54, '#2b2f3a', 900, 'center', false);
   txt(S.newBest ? '🏆 Yeni rekor!' : 'En iyi: ' + Math.floor(S.best) + ' m', W / 2, cy + 185, 20, S.newBest ? '#e09f00' : '#555', 800, 'center', false);
+  if (S.witness) txt('👀 ' + S.witness + ' seni gördü!', W / 2, cy + 225, 16, '#9b2c2c', 800, 'center', false);
   if (S.overT > 0.6) {
     const a = 0.6 + 0.4 * Math.sin(S.time * 4);
     g.globalAlpha = k * a; txt('Tekrar için dokun', W / 2, cy + ch + 40, 22, '#fff', 800);
@@ -1224,13 +1503,16 @@ function render() {
   const shx = S.shake > 0 ? (Math.random() - 0.5) * S.shake * 10 : 0, shy = S.shake > 0 ? (Math.random() - 0.5) * S.shake * 10 : 0;
   g.save(); g.translate(shx, shy);
   drawBackground();
+  for (const sh of S.shops) drawShopFacade(sh);
   drawGround();
+  for (const sh of S.shops) drawShopFront(sh);
   for (const h of S.hazards) { if (sx(h.x + h.w) > -SC && sx(h.x) < W + SC && h.type !== 'cat') drawHazard(h); }
   const pose = (S.mode === 'fall' || S.mode === 'over') && S.rag ? ragPose(S.rag) : poseNow();
   lastPose = pose;
   drawAmca(pose);
   for (const h of S.hazards) { if (sx(h.x + h.w) > -SC && sx(h.x) < W + SC && h.type === 'cat') drawHazard(h); }
   drawParticles();
+  drawShopBubbles();
   if (S.mode === 'fall' && S.reason) {
     const hd = pose.head;
     bubble(sx(hd.x), sy(hd.y + 0.25), LINES[S.reason]);
@@ -1257,6 +1539,7 @@ function frame(now) {
 // menü sahnesi: amca beklesin
 S.rng = mulberry32(1); S.hazards = []; S.nextHX = 3;
 genHazards(15);
+S.shopRng = mulberry32(3); S.nextShopX = -1.2; genShops(15);
 
 // ---------- Girdi ----------
 let activeId = null;
@@ -1313,8 +1596,9 @@ window.__game = {
   tick: sec => { const n = Math.round(sec / DT); for (let i = 0; i < n; i++) step(DT); },
   press, release,
   state: () => ({ mode: S.mode, front: front(), back: back(), reach: S.reach, holding: S.holding, dist: front(),
-                  best: S.best, reason: S.reason, paused: S.paused, speed: speedAt(front()) }),
+                  best: S.best, reason: S.reason, paused: S.paused, witness: S.witness, speed: speedAt(front()) }),
   sound: Sound,
+  shops: () => S.shops.map(h => ({ x: h.x, w: h.w, type: h.type, state: h.state, greeted: h.greeted, said: h.said })),
   hazards: () => S.hazards.map(h => ({ x: h.x, w: h.w, type: h.type }))
 };
 
