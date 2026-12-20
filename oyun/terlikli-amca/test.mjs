@@ -271,5 +271,19 @@ await test('3D hamur sahnesi açılır ve hatasız çizer', async page => {
   assert(r.ok, 'oyun sırasında 3D düştü: ' + r.error);
 });
 
+await test('çizgi roman stili seçilince açılır, çizer ve menüden geri değişir', async page => {
+  assert(await G(page, 'g.stil()') === 'hamur', 'varsayılan stil hamur olmalı');
+  await page.touchscreen.tap(60, 35);   // menüdeki stil düğmesi → sayfa yeniden yüklenir
+  await page.waitForFunction(() => window.__game && window.__game.stil() === 'ink', null, { timeout: 8000 });
+  await G(page, 'g.manual(true)'); await G(page, 'g.reset(5)');
+  await G(page, 'g.draw(1/60)');
+  const gl = await G(page, 'g.gl()');
+  assert(gl.ok, '3D açılmadı: ' + gl.error);
+  await G(page, 'g.press()'); await G(page, 'g.tick(1.2)');   // split → efekt yazısı
+  await G(page, 'g.draw(1/60)');
+  assert((await G(page, 'g.state()')).mode === 'fall', 'düşmeliydi');
+  assert((await G(page, 'g.gl()')).ok, 'düşüşte çizim hatası');
+});
+
 console.log(results.join('\n'));
 process.exit(failed ? 1 : 0);

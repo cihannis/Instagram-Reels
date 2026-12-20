@@ -6,22 +6,24 @@
 window.Sahne3D = function (opts) {
   const T = window.THREE;
   const { S, keeperX, SHOP_TYPES, canvas } = opts;
+  const INK = opts.stil === 'ink';   // çizgi roman (mürekkep) görünümü
 
   // ---------- Kurulum ----------
   const renderer = new T.WebGLRenderer({ canvas, antialias: true });
   let pixelRatio = Math.min(2, window.devicePixelRatio || 1);
   renderer.setPixelRatio(pixelRatio);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.shadowMap.type = INK ? T.PCFShadowMap : T.PCFSoftShadowMap;
   renderer.outputColorSpace = T.SRGBColorSpace;
-  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMapping = INK ? T.NoToneMapping : T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
 
   const scene = new T.Scene();
   {
     const c = document.createElement('canvas'); c.width = 4; c.height = 256;
     const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256);
-    gr.addColorStop(0, '#8fcff0'); gr.addColorStop(0.7, '#d9f0f7'); gr.addColorStop(1, '#f7e1b8');
+    if (INK) { gr.addColorStop(0, '#9fd8f0'); gr.addColorStop(0.65, '#e4f4f4'); gr.addColorStop(1, '#fbecc8'); }
+    else { gr.addColorStop(0, '#8fcff0'); gr.addColorStop(0.7, '#d9f0f7'); gr.addColorStop(1, '#f7e1b8'); }
     x.fillStyle = gr; x.fillRect(0, 0, 4, 256);
     const tx = new T.CanvasTexture(c); tx.colorSpace = T.SRGBColorSpace; scene.background = tx;
   }
@@ -58,12 +60,19 @@ window.Sahne3D = function (opts) {
     return m;
   }
   const mats = {};
+  // çizgi roman: 3 kademeli düz gölge
+  const toonGrad = (() => {
+    const t = new T.DataTexture(new Uint8Array([90, 90, 90, 255, 175, 175, 175, 255, 255, 255, 255, 255]), 3, 1, T.RGBAFormat);
+    t.minFilter = t.magFilter = T.NearestFilter; t.needsUpdate = true; return t;
+  })();
+  const toon = color => new T.MeshToonMaterial({ color, gradientMap: toonGrad });
   function clay(color, rough = 0.78) {
     const key = color + '|' + rough;
     if (mats[key]) return mats[key];
+    if (INK) return mats[key] = toon(color);
     return mats[key] = boil(new T.MeshStandardMaterial({ color, roughness: rough, metalness: 0, bumpMap: clayTex, bumpScale: 1.2 }));
   }
-  const ownClay = color => boil(new T.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0, bumpMap: clayTex, bumpScale: 1.2 }));
+  const ownClay = color => INK ? toon(color) : boil(new T.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0, bumpMap: clayTex, bumpScale: 1.2 }));
   const geoCache = {};
   const G = (key, make) => geoCache[key] || (geoCache[key] = make());
   function rbox(w, h, d, r, seg = 4) {
@@ -614,7 +623,7 @@ window.Sahne3D = function (opts) {
 
   // ---------- Kamera, kalite ----------
   let W = 1, H = 1;
-  function resize(w, h) { W = w; H = h; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  function resize(w, h) { W = w; H = h; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (ink) ink.resize(); }
   let frames = 0, slowSum = 0, low = false;
   function autoQuality(dt) {
     if (low || frames > 240) return;
@@ -625,6 +634,83 @@ window.Sahne3D = function (opts) {
     low = true; renderer.shadowMap.enabled = false; sun.castShadow = false;
     renderer.setPixelRatio(1); resize(W, H);
     scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+  }
+
+  // ---------- Mürekkep son işlemi: kenar çizgisi + yarım ton nokta + kağıt ----------
+  let ink = null;
+  if (INK) {
+    const mk = depth => {
+      const rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType });
+      if (depth) { rt.depthTexture = new T.DepthTexture(4, 4); rt.depthTexture.type = T.UnsignedIntType; }
+      return rt;
+    };
+    const rtC = mk(false), rtN = mk(true);
+    rtC.samples = 4;
+    const normMat = new T.MeshNormalMaterial();
+    const quadMat = new T.ShaderMaterial({
+      uniforms: { tC: { value: rtC.texture }, tN: { value: rtN.texture }, tD: { value: rtN.depthTexture },
+                  res: { value: new T.Vector2(4, 4) }, px: { value: 1 }, seed: seedU, near: { value: camera.near }, far: { value: camera.far } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `
+        uniform sampler2D tC, tN, tD; uniform vec2 res; uniform float px, seed, near, far; varying vec2 vUv;
+        float ld(vec2 uv){ float z = texture2D(tD, uv).x; return near * far / (far - z * (far - near)); }
+        vec3 nn(vec2 uv){ return texture2D(tN, uv).xyz * 2.0 - 1.0; }
+        float h21(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        void main(){
+          vec2 uv = vUv;
+          // el çizimi titreşimi: çizgiler saniyede 12 kez hafifçe oynar
+          vec2 j = (vec2(h21(floor(uv * 60.0) + seed), h21(floor(uv * 60.0) - seed)) - 0.5) * px * 0.9 / res;
+          vec2 o = px * 1.7 / res;
+          vec2 q = uv + j;
+          float d = ld(q), e = 0.0;
+          vec3 n = nn(q);
+          vec2 offs[4]; offs[0] = vec2(o.x, 0.0); offs[1] = vec2(-o.x, 0.0); offs[2] = vec2(0.0, o.y); offs[3] = vec2(0.0, -o.y);
+          for (int i = 0; i < 4; i++) {
+            float dn = ld(q + offs[i]);
+            e = max(e, smoothstep(0.02, 0.05, abs(dn - d) / min(d, dn)));
+            e = max(e, smoothstep(0.75, 0.45, dot(n, nn(q + offs[i]))));
+          }
+          vec3 c = pow(max(texture2D(tC, uv).rgb, 0.0), vec3(1.0 / 2.2));
+          float lum = dot(c, vec3(0.299, 0.587, 0.114));
+          c = clamp(mix(vec3(lum), c, 1.25), 0.0, 1.0);   // çizgi roman doygunluğu
+          // yarım ton: koyu bölgelerde 45° nokta ızgarası
+          vec2 g = gl_FragCoord.xy / (5.0 * px);
+          g = mat2(0.7071, -0.7071, 0.7071, 0.7071) * g;
+          float dist = length(fract(g) - 0.5);
+          float dotR = clamp((0.62 - lum) * 1.1, 0.0, 0.48);
+          float ht = 1.0 - smoothstep(dotR - 0.06, dotR + 0.06, dist);
+          c = mix(c, c * 0.5, ht * 0.85);
+          // kağıt dokusu
+          c *= 0.97 + 0.03 * h21(floor(gl_FragCoord.xy / max(1.0, px)));
+          c = mix(c, vec3(0.08, 0.06, 0.07), e);
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+      depthTest: false, depthWrite: false
+    });
+    const qScene = new T.Scene(), qCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    qScene.add(new T.Mesh(new T.PlaneGeometry(2, 2), quadMat));
+    const hidden = [], bufSize = new T.Vector2();
+    ink = {
+      resize() {
+        renderer.getDrawingBufferSize(bufSize);
+        rtC.setSize(bufSize.x, bufSize.y); rtN.setSize(bufSize.x, bufSize.y);
+        quadMat.uniforms.res.value.copy(bufSize);
+        quadMat.uniforms.px.value = Math.max(1, bufSize.y / 760);
+      },
+      render() {
+        renderer.setRenderTarget(rtC); renderer.render(scene, camera);
+        // normal + derinlik geçişi (saydam nesneler çizgi almaz)
+        hidden.length = 0;
+        scene.traverseVisible(o => { if (o.material && o.material.transparent) hidden.push(o); });
+        hidden.forEach(o => o.visible = false);
+        const bg = scene.background; scene.background = null;
+        scene.overrideMaterial = normMat; renderer.shadowMap.autoUpdate = false;
+        renderer.setRenderTarget(rtN); renderer.render(scene, camera);
+        scene.overrideMaterial = null; renderer.shadowMap.autoUpdate = true; scene.background = bg;
+        hidden.forEach(o => o.visible = true);
+        renderer.setRenderTarget(null); renderer.render(qScene, qCam);
+      }
+    };
   }
 
   let lastSeed = -1;
@@ -645,7 +731,7 @@ window.Sahne3D = function (opts) {
     camera.position.set(camX + 1.3 + sx, 3.3 + sy, 7.9);
     camera.lookAt(camX + 1.05, 2.05, 0);
     sun.position.set(camX + 3, 7, 5); sun.target.position.set(camX + 1, 0, 0);
-    renderer.render(scene, camera);
+    if (ink) ink.render(); else renderer.render(scene, camera);
   }
   const pv = new T.Vector3();
   function project(x, y, z = 0) {

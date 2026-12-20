@@ -31,7 +31,11 @@ const ANK = 0.07;             // bilek yüksekliği
 const OVERLAP = 0.04;         // tehlikeyle izin verilen örtüşme
 const LAND_T = 0.10;          // ayağın yere inme animasyonu
 const FALL_T = 1.7;           // düşüşten sonra bitiş ekranına kadar
-const BEST_KEY = 'terlikliAmca.best', MUTE_KEY = 'terlikliAmca.mute';
+const BEST_KEY = 'terlikliAmca.best', MUTE_KEY = 'terlikliAmca.mute', STIL_KEY = 'terlikliAmca.stil';
+let stil = 'hamur';
+try { if (localStorage.getItem(STIL_KEY) === 'ink') stil = 'ink'; } catch (e) {}
+// çizgi roman efekt yazıları
+const SFX = { crack: 'ÇAT!', banana: 'VIIIZ!', puddle: 'ŞLAP!', cat: 'PAT!', split: 'CIRRT!' };
 const speedAt = d => 1.2 + 0.8 * Math.min(1, Math.max(0, d) / 300);
 
 const LINES = {
@@ -120,7 +124,7 @@ function reset(seed) {
   S.rng = mulberry32(seed >>> 0);
   S.mode = 'play'; S.paused = false;
   S.feet = [0, 0.35]; S.frontIdx = 1;
-  S.holding = false; S.holdT = 0; S.reach = R0; S.landing = null;
+  S.holding = false; S.holdT = 0; S.reach = R0; S.landing = null; S.sfx = null;
   S.pelvis = { x: 0.18, y: 0.9 };
   S.bag = null;
   S.hazards = []; S.nextHX = 2.6;
@@ -169,6 +173,7 @@ function fall(reason, h) {
   S.rag = makeRagdoll(poseNow(), reason);
   Sound.fall(reason);
   shopsWitness();
+  S.sfx = { text: SFX[reason], t: 0, x: S.pelvis.x, y: 0.5 };
   if (reason === 'puddle') splash(h.x + h.w / 2, 18, '#7cc4f2');
   if (reason === 'cat') splash(h.x + h.w / 2, 10, '#f2a65a');
 }
@@ -207,6 +212,7 @@ function step(dt) {
   stepShops(dt);
   stepParticles(dt);
   for (const p of S.popups) p.t += dt;
+  if (S.sfx) S.sfx.t += dt;
   if (S.relief > 0) S.relief = Math.max(0, S.relief - dt);
   S.popups = S.popups.filter(p => p.t < 1.4);
   if (S.shake > 0) S.shake = Math.max(0, S.shake - dt * 3);
@@ -640,7 +646,7 @@ let W = 0, H = 0, DPR = 1, SC = 100;
 let R3 = null, glError = null;
 try {
   if (!window.THREE || !window.Sahne3D) throw new Error('3D kütüphanesi yüklenemedi');
-  R3 = window.Sahne3D({ S, keeperX, SHOP_TYPES, canvas: glc });
+  R3 = window.Sahne3D({ S, keeperX, SHOP_TYPES, canvas: glc, stil });
 } catch (e) { glError = e.message; R3 = null; }
 function resize() {
   DPR = Math.min(3, window.devicePixelRatio || 1);
@@ -676,6 +682,21 @@ function card(x, y, w, h) {
   g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, 22) : g.rect(x, y, w, h); g.fill(); g.stroke();
 }
 const MUTE_BTN = () => ({ x: W - 54, y: 14, w: 42, h: 42 });
+const STIL_BTN = () => ({ x: 12, y: 14, w: 168, h: 42 });
+// patlama yıldızı içinde çizgi roman yazısı
+function drawSfx(x, y, f) {
+  const k = Math.min(1, f.t / 0.12), fade = Math.max(0, Math.min(1, (1.6 - f.t) / 0.4));
+  if (fade <= 0) return;
+  const r = SC * 0.62 * (0.6 + 0.4 * k) * (1 + 0.04 * Math.sin(f.t * 30));
+  g.save(); g.globalAlpha = fade; g.translate(x, y); g.rotate(-0.12);
+  g.beginPath();
+  for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2, rr = r * (i % 2 ? 0.62 : 1) * (1 + 0.12 * Math.sin(i * 7.3)); g.lineTo(Math.cos(a) * rr * 1.35, Math.sin(a) * rr); }
+  g.closePath(); g.fillStyle = '#ffd93b'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#141014'; g.stroke();
+  g.font = `italic 900 ${Math.round(r * 0.62)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = r * 0.12; g.lineJoin = 'round'; g.strokeStyle = '#141014'; g.strokeText(f.text, 0, 2);
+  g.fillStyle = '#e63946'; g.fillText(f.text, 0, 2);
+  g.restore();
+}
 function drawHud() {
   if (S.mode === 'play' || S.mode === 'fall') {
     txt(Math.floor(front()) + ' m', W / 2, 46, 40);
@@ -715,6 +736,10 @@ function drawMenu() {
   const a = 0.6 + 0.4 * Math.sin(S.time * 4);
   g.globalAlpha = a; txt('Başlamak için dokun', W / 2, H * 0.94, 20, '#fff', 800); g.globalAlpha = 1;
   if (S.best > 0) txt('En iyi: ' + Math.floor(S.best) + ' m', W / 2, H * 0.48, 16, '#fff', 700);
+  const b = STIL_BTN();
+  g.fillStyle = 'rgba(255,250,240,0.95)'; g.strokeStyle = '#2b2f3a'; g.lineWidth = 3;
+  g.beginPath(); g.roundRect ? g.roundRect(b.x, b.y, b.w, b.h, 21) : g.rect(b.x, b.y, b.w, b.h); g.fill(); g.stroke();
+  txt('🎨 ' + (stil === 'ink' ? 'Çizgi roman' : 'Hamur'), b.x + b.w / 2, b.y + b.h / 2 + 1, 17, '#2b2f3a', 800, 'center', false);
 }
 function drawOver() {
   const k = Math.min(1, S.overT / 0.35);
@@ -777,6 +802,7 @@ function render(dt) {
       const [x, y] = R3.project(keeperX(sh), (sh.type === 'kahve' || sh.type === 'bakkal') ? 1.8 : 2.1, -0.5);
       bubble(x, y, sh.said, '#fffbe8');
     }
+    if (stil === 'ink' && S.sfx && S.mode !== 'menu') { const [x, y] = R3.project(S.sfx.x + 1.0, S.sfx.y + 1.1, 0.3); drawSfx(x, y, S.sfx); }
     if (S.mode === 'fall' && S.reason) { const [x, y] = R3.project(pose.head.x, pose.head.y + 0.45, 0); bubble(x, y, LINES[S.reason]); }
   } else {
     g.fillStyle = '#f3d9b1'; g.fillRect(0, 0, W, H);
@@ -809,14 +835,20 @@ S.shopRng = mulberry32(3); S.nextShopX = -1.2; genShops(15);
 
 // ---------- Girdi ----------
 let activeId = null;
-function inMute(e) {
-  const r = cv.getBoundingClientRect(), m = MUTE_BTN();
+function inMute(e) { return inBtn(e, MUTE_BTN()); }
+function inBtn(e, m) {
+  const r = cv.getBoundingClientRect();
   const x = e.clientX - r.left, y = e.clientY - r.top;
   return x >= m.x - 6 && x <= m.x + m.w + 6 && y >= m.y - 6 && y <= m.y + m.h + 6;
 }
 function onDown(e) {
   if (e.cancelable) e.preventDefault();
   if (activeId !== null) return;              // ikinci parmak yok sayılır
+  if (S.mode === 'menu' && e.clientX !== undefined && inBtn(e, STIL_BTN())) {
+    try { localStorage.setItem(STIL_KEY, stil === 'ink' ? 'hamur' : 'ink'); } catch (er) {}
+    location.reload();
+    return;
+  }
   if (e.clientX !== undefined && inMute(e)) {
     muted = !muted; try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch (er) {}
     return;
@@ -861,6 +893,7 @@ window.__game = {
   manual: (on, smooth) => { S.manual = !!on; S.snap = !!on && !smooth; },
   draw: dt => render(dt),
   legs3d: () => R3 && R3.legs ? R3.legs() : null,
+  stil: () => stil,
   proj: (x, y, z) => R3 ? R3.project(x, y, z) : null,
   tick: sec => { const n = Math.round(sec / DT); for (let i = 0; i < n; i++) { step(DT); if (lastPose) stepBag(lastPose.handF, DT); } },
   press, release,
