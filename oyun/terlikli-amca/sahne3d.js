@@ -1,31 +1,30 @@
-// Terlikli Amca — 3D hamur (claymation) sahnesi.
+// Terlikli Amca — 3D çizgi roman sahnesi (toon gölge + mürekkep kontur son işlemi).
 // Oyun mantığı index.html'de; bu dosya yalnızca çizer. Dünya: x = sokak (metre), y = yukarı, z = kameraya doğru.
+// Stil kuralları: docs/superpowers/specs/2026-12-20-cizgi-roman-stil-rehberi.md
 (function () {
 'use strict';
 
 window.Sahne3D = function (opts) {
   const T = window.THREE;
   const { S, keeperX, SHOP_TYPES, canvas } = opts;
-  const INK = opts.stil === 'ink';   // çizgi roman (mürekkep) görünümü
-  const PIX = opts.stil === 'piksel'; // piksel sanat görünümü
-  const FLAT = INK || PIX;
+  // kontur sınıfları (normal hedefinin alfa kanalına yazılır): 0 ön plan, 1 ön plan yarım tonsuz (yüz, tehlike), 2 orta plan, 3 arka plan
+  const FG = 0, FGF = 1, MID = 2, BG = 3;
+  let curCls = BG;   // mesh() ile yeni yaratılan nesnelerin sınıfı
 
   // ---------- Kurulum ----------
   const renderer = new T.WebGLRenderer({ canvas, antialias: true });
   let pixelRatio = Math.min(2, window.devicePixelRatio || 1);
   renderer.setPixelRatio(pixelRatio);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PIX ? T.BasicShadowMap : INK ? T.PCFShadowMap : T.PCFSoftShadowMap;
+  renderer.shadowMap.type = T.PCFShadowMap;
   renderer.outputColorSpace = T.SRGBColorSpace;
-  renderer.toneMapping = FLAT ? T.NoToneMapping : T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMapping = T.NoToneMapping;
 
   const scene = new T.Scene();
   {
     const c = document.createElement('canvas'); c.width = 4; c.height = 256;
     const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256);
-    if (FLAT) { gr.addColorStop(0, '#9fd8f0'); gr.addColorStop(0.65, '#e4f4f4'); gr.addColorStop(1, '#fbecc8'); }
-    else { gr.addColorStop(0, '#8fcff0'); gr.addColorStop(0.7, '#d9f0f7'); gr.addColorStop(1, '#f7e1b8'); }
+    gr.addColorStop(0, '#7cc6ee'); gr.addColorStop(0.6, '#cfeefa'); gr.addColorStop(1, '#fff1cf');
     x.fillStyle = gr; x.fillRect(0, 0, 4, 256);
     const tx = new T.CanvasTexture(c); tx.colorSpace = T.SRGBColorSpace; scene.background = tx;
   }
@@ -34,47 +33,23 @@ window.Sahne3D = function (opts) {
   const sun = new T.DirectionalLight(0xffe2b8, 2.3);
   sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -5, right: 6, top: 5, bottom: -3, near: 0.5, far: 30 });
-  sun.shadow.bias = -0.0006; sun.shadow.radius = 3;
+  sun.shadow.bias = -0.0006; sun.shadow.radius = 1;   // keskin gölge kenarı
   scene.add(sun, sun.target);
   const rim = new T.DirectionalLight(0xbfe0ff, 0.55); rim.position.set(-4, 3, -4); scene.add(rim);
 
-  // ---------- Hamur malzemesi ----------
+  // ---------- Toon malzeme ----------
   const seedU = { value: 0 };
-  const clayTex = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 256;
-    const x = c.getContext('2d');
-    x.fillStyle = '#808080'; x.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 2500; i++) { const v = 110 + Math.random() * 40 | 0; x.fillStyle = `rgba(${v},${v},${v},0.25)`; x.beginPath(); x.arc(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 3, 0, 7); x.fill(); }
-    for (let k = 0; k < 7; k++) {
-      const cx = Math.random() * 256, cy = Math.random() * 256;
-      for (let r = 4; r < 40; r += 3) { x.strokeStyle = `rgba(${Math.random() < 0.5 ? 90 : 170},${Math.random() < 0.5 ? 90 : 170},128,0.12)`; x.lineWidth = 1.2; x.beginPath(); x.ellipse(cx, cy, r, r * 0.7, k, 0, 5.5); x.stroke(); }
-    }
-    const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(2, 2); return t;
-  })();
-  function boil(m) {
-    m.onBeforeCompile = sh => {
-      sh.uniforms.uSeed = seedU;
-      sh.vertexShader = 'uniform float uSeed;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-        `#include <begin_vertex>
-         float nz = sin(position.x*31.0+uSeed*7.1)*sin(position.y*27.0+uSeed*3.7)*sin(position.z*29.0+uSeed*5.3);
-         transformed += normal * nz * 0.006;`);
-    };
-    return m;
-  }
   const mats = {};
-  // çizgi roman: 3 kademeli düz gölge
+  // 3 keskin ton: gölge 0.55, orta 0.78, aydınlık 1.0
   const toonGrad = (() => {
-    const t = new T.DataTexture(new Uint8Array([90, 90, 90, 255, 175, 175, 175, 255, 255, 255, 255, 255]), 3, 1, T.RGBAFormat);
+    const t = new T.DataTexture(new Uint8Array([140, 140, 140, 255, 199, 199, 199, 255, 255, 255, 255, 255]), 3, 1, T.RGBAFormat);
     t.minFilter = t.magFilter = T.NearestFilter; t.needsUpdate = true; return t;
   })();
-  const toon = color => new T.MeshToonMaterial({ color, gradientMap: toonGrad });
-  function clay(color, rough = 0.78) {
-    const key = color + '|' + rough;
-    if (mats[key]) return mats[key];
-    if (FLAT) return mats[key] = toon(color);
-    return mats[key] = boil(new T.MeshStandardMaterial({ color, roughness: rough, metalness: 0, bumpMap: clayTex, bumpScale: 1.2 }));
+  const toon = (color, extra) => new T.MeshToonMaterial(Object.assign({ color, gradientMap: toonGrad }, extra));
+  function clay(color) {   // paylaşılan toon malzeme (adı eski; renk başına bir tane)
+    return mats[color] || (mats[color] = toon(color));
   }
-  const ownClay = color => FLAT ? toon(color) : boil(new T.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0, bumpMap: clayTex, bumpScale: 1.2 }));
+  const ownClay = color => toon(color);
   const geoCache = {};
   const G = (key, make) => geoCache[key] || (geoCache[key] = make());
   function rbox(w, h, d, r, seg = 4) {
@@ -91,10 +66,15 @@ window.Sahne3D = function (opts) {
   }
   const sph = (r, sx = 1, sy = 1, sz = 1) => G(`s${r}|${sx}|${sy}|${sz}`, () => { const g = new T.SphereGeometry(r, 24, 16); g.scale(sx, sy, sz); return g; });
   const cap = (r, l) => G(`c${r}|${l}`, () => new T.CapsuleGeometry(r, l, 6, 14));
+  // her nesne normal geçişinde kendi kontur sınıfını yazar (paylaşılan malzemenin tek uniform'u)
+  const clsU = { value: 0 };
+  let normMatRef = null, normPass = false;
+  function clsHook() { if (normPass) { clsU.value = this.userData.cls; normMatRef.uniformsNeedUpdate = true; } }
+  function tag(m, cls = curCls) { m.userData.cls = cls; m.onBeforeRender = clsHook; return m; }
   function mesh(geo, mat, parent, x = 0, y = 0, z = 0, shadow = true) {
     const m = new T.Mesh(geo, typeof mat === 'string' ? clay(mat) : mat);
     m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true;
-    parent.add(m); return m;
+    tag(m); parent.add(m); return m;
   }
   function textTex(text, bg, fg, w = 512, h = 128) {
     const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
@@ -109,14 +89,15 @@ window.Sahne3D = function (opts) {
     a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   }
-  function disposeGroup(g) { scene.remove(g); g.traverse(o => { if (o.material && o.material.map && o.userData.ownTex) o.material.map.dispose(); }); }
+  function disposeGroup(g) { scene.remove(g); g.traverse(o => { if (o.userData.ownGeo) o.geometry.dispose(); if (o.material && o.userData.ownTex) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
 
   // ---------- Kaldırım, bordür, yol ----------
   const TILE_N = 36, TILE_ROWS = [0.43, 0, -0.43];
-  const tiles = new T.InstancedMesh(rbox(0.48, 0.12, 0.4, 0.035, 3), clay('#ffffff'), TILE_N * 3);
+  curCls = MID;
+  const tiles = tag(new T.InstancedMesh(rbox(0.48, 0.12, 0.4, 0.035, 3), clay('#ffffff'), TILE_N * 3));
   tiles.receiveShadow = true; scene.add(tiles);
   tiles.frustumCulled = false;   // örnekler kamerayla kayıyor; ilk sınır küresi eskir ve taşlar kaybolur
-  const TILE_COLS = ['#d9ccb4', '#cfc0a6', '#e0d4bf', '#d4c6ad'].map(c => new T.Color(c));
+  const TILE_COLS = ['#dcd3c2', '#d2c8b5', '#e4dccd', '#d6ccb9'].map(c => new T.Color(c));
   let tileBase = null;
   const mtx = new T.Matrix4();
   function updateTiles(camX) {
@@ -133,13 +114,13 @@ window.Sahne3D = function (opts) {
   const strip = new T.Group(); scene.add(strip);
   mesh(rbox(30, 0.3, 0.3, 0.08, 3), '#b3b3b3', strip, 0, -0.15, 0.78);
   mesh(new T.BoxGeometry(30, 0.1, 7), '#4d525a', strip, 0, -0.32, 4.4, false);
-  mesh(new T.BoxGeometry(30, 0.1, 3), '#c9b99c', strip, 0, -0.07, -2.1, false);
-  mesh(new T.BoxGeometry(30, 0.1, 1.45), '#a89a82', strip, 0, -0.1, 0.05, false);   // taş araları (derz) boşluk olmasın
+  mesh(new T.BoxGeometry(30, 0.1, 3), '#cfc5b2', strip, 0, -0.07, -2.1, false);
+  mesh(new T.BoxGeometry(30, 0.1, 1.45), '#a99d88', strip, 0, -0.1, 0.05, false);   // taş araları (derz) boşluk olmasın
   const dashes = [];
   for (let i = 0; i < 9; i++) dashes.push(mesh(rbox(1, 0.03, 0.14, 0.015, 2), '#f2f2f2', scene, 0, -0.26, 2.7, false));
 
   // ---------- Arka evler ----------
-  const HOUSE_COLS = ['#f4a261', '#e9c46a', '#84a59d', '#f28482', '#cdb4db', '#a3c4bc', '#f6bd60'];
+  const HOUSE_COLS = ['#f2b880', '#f0d78c', '#a7c4a0', '#f2a7a2', '#cbb9dc', '#e8dcc6'];
   const houseDefs = []; const houseObjs = new Map();
   function houseDef(i) {
     while (houseDefs.length <= i) {
@@ -151,6 +132,7 @@ window.Sahne3D = function (opts) {
     return houseDefs[i];
   }
   function buildHouse(d) {
+    curCls = BG;
     const g = new T.Group(); g.position.set(d.x + d.w / 2, 0, -2.75); scene.add(g);
     mesh(rbox(d.w, d.h, 1.2, 0.12), d.col, g, 0, d.h / 2, 0);
     if (d.pitched) {
@@ -172,7 +154,7 @@ window.Sahne3D = function (opts) {
       }
       mesh(rbox(0.62, 0.78, 0.1, 0.05), '#fff6e5', g, wx, wy, 0.62, false);
       const lit = hash(d.i * 31 + f * 7 + k, 9) > 0.72;
-      mesh(rbox(0.48, 0.62, 0.1, 0.04), lit ? '#ffe39a' : '#5d7d9a', g, wx, wy, 0.66, false);
+      mesh(rbox(0.48, 0.62, 0.1, 0.04), lit ? '#ffe08a' : '#4f6f8f', g, wx, wy, 0.66, false);
       if (d.balcony && f > 0 && k === cols - 1) {
         mesh(rbox(1.0, 0.06, 0.4, 0.02), '#8a8a8a', g, wx, wy - 0.42, 0.8);
         for (let b = 0; b < 6; b++) mesh(cap(0.012, 0.28), '#3d3d3d', g, wx - 0.45 + b * 0.18, wy - 0.25, 0.98, false);
@@ -203,6 +185,7 @@ window.Sahne3D = function (opts) {
 
   // ---------- Esnaf figürü ----------
   function buildKeeper(type, variant = 0) {
+    const prevCls = curCls; curCls = FG;
     const rig = { root: new T.Group(), type };
     const sitting = type === 'bakkal' || type === 'kahve';
     rig.sitting = sitting;
@@ -228,6 +211,7 @@ window.Sahne3D = function (opts) {
     if (type === 'berber') mesh(rbox(0.06, 0.15, 0.08, 0.02), '#1d3557', rig.body, 0.2, hip + 0.55, 0.1);
     // kafa
     rig.head = new T.Group(); rig.head.position.set(0.02, hip + 0.86, 0); rig.body.add(rig.head);
+    curCls = FGF;   // yüzde yarım ton yok
     mesh(sph(0.2), '#f1c27d', rig.head);
     mesh(sph(0.08), '#e3a06a', rig.head, 0.19, -0.02, 0);
     if (type !== 'simit' && type !== 'berber') mesh(sph(0.09, 0.9, 0.36, 1.45), variant ? '#cfcfcf' : '#3b3b3b', rig.head, 0.17, -0.08, 0);
@@ -237,13 +221,14 @@ window.Sahne3D = function (opts) {
     rig.eyes = [];
     for (const z of [-0.085, 0.085]) {
       const e = new T.Group(); e.position.set(0.15, 0.04, z); rig.head.add(e);
-      mesh(sph(0.06, 0.7, 1, 1), clay('#ffffff', 0.3), e, 0, 0, 0, false); mesh(sph(0.034), clay('#1d1d1d', 0.3), e, 0.035, 0, 0, false);
+      mesh(sph(0.06, 0.7, 1, 1), clay('#ffffff'), e, 0, 0, 0, false); mesh(sph(0.034), clay('#1d1d1d'), e, 0.035, 0, 0, false);
       rig.eyes.push(e);
       const br = mesh(cap(0.02, 0.08), '#3b2a1e', rig.head, 0.18, 0.14, z, false); br.rotation.x = Math.PI / 2;
     }
     rig.mouth = mesh(sph(0.05, 0.6, 1, 1.2), '#6b1f1f', rig.head, 0.17, -0.14, 0, false); rig.mouth.visible = false;
     rig.smile = mesh(new T.TorusGeometry(0.06, 0.016, 8, 16, Math.PI), '#6b1f1f', rig.head, 0.18, -0.12, 0, false);
     rig.smile.rotation.set(0, Math.PI / 2, Math.PI);
+    curCls = FG;
     // kollar (omuz ekleminden)
     rig.arms = [];
     for (const z of [0.23, -0.23]) {
@@ -253,10 +238,11 @@ window.Sahne3D = function (opts) {
     }
     if (type === 'berber') {
       rig.scis = new T.Group(); rig.scis.position.set(0, -0.5, 0); rig.arms[0].add(rig.scis);
-      rig.blades = [mesh(rbox(0.2, 0.025, 0.03, 0.01), clay('#9aa5b1', 0.3), rig.scis, 0.1, 0, 0), mesh(rbox(0.2, 0.025, 0.03, 0.01), clay('#9aa5b1', 0.3), rig.scis, 0.1, 0, 0)];
+      rig.blades = [mesh(rbox(0.2, 0.025, 0.03, 0.01), clay('#9aa5b1'), rig.scis, 0.1, 0, 0), mesh(rbox(0.2, 0.025, 0.03, 0.01), clay('#9aa5b1'), rig.scis, 0.1, 0, 0)];
     }
     if (type === 'simit') { const s = mesh(new T.TorusGeometry(0.09, 0.035, 10, 20), '#b5651d', rig.arms[0], 0, -0.52, 0); s.rotation.y = Math.PI / 2; }
     rig.hip = hip;
+    curCls = prevCls;
     return rig;
   }
   function poseKeeper(rig, state, t, faceSign) {
@@ -291,24 +277,25 @@ window.Sahne3D = function (opts) {
   const shopObjs = new Map();
   const GOODS = ['#e63946', '#f4a261', '#2a9d8f', '#e9c46a', '#457b9d', '#8ac926'];
   function tea(parent, x, y, z) {
-    mesh(new T.CylinderGeometry(0.035, 0.028, 0.1, 12), clay('#c1440e', 0.3), parent, x, y + 0.05, z);
+    mesh(new T.CylinderGeometry(0.035, 0.028, 0.1, 12), clay('#c1440e'), parent, x, y + 0.05, z);
     mesh(new T.CylinderGeometry(0.06, 0.06, 0.012, 14), '#dddddd', parent, x, y, z);
   }
   // dükkân, binanın zemin katı: duvarı bina cephesiyle aynı hizada (bina önü z = -2.15)
   const SHOP_Z = -2.38;
   function buildShop(sh) {
     const D = SHOP_TYPES[sh.type], w = sh.w;
+    curCls = MID;
     const o = { grp: new T.Group(), keepers: [] };
     const g = o.grp; g.position.set(sh.x + w / 2, 0, SHOP_Z); scene.add(g);
     mesh(rbox(w, 2.6, 0.5, 0.1), D.wall, g, 0, 1.3, 0);
     mesh(rbox(w * 0.84, 0.48, 0.16, 0.06), '#1f2a44', g, 0, 2.3, 0.3);
-    const signMat = new T.MeshStandardMaterial({ map: textTex(D.sign, '#1f2a44', '#ffd166'), roughness: 0.8 });
-    const sign = new T.Mesh(new T.PlaneGeometry(w * 0.78, 0.4), signMat); sign.position.set(0, 2.3, 0.39); sign.userData.ownTex = true; g.add(sign);
+    const signMat = new T.MeshBasicMaterial({ map: textTex(D.sign, '#1f2a44', '#ffd166') });
+    const sign = tag(new T.Mesh(new T.PlaneGeometry(w * 0.78, 0.4), signMat)); sign.position.set(0, 2.3, 0.39); sign.userData.ownTex = true; g.add(sign);
     // tente yok (esnafın yüzünü kapatıyordu); tabelanın altında ince renkli şerit
     mesh(rbox(w * 0.96, 0.1, 0.12, 0.04), D.awn[0], g, 0, 1.98, 0.3);
     // vitrin
     const vx = -w * 0.2, vw = w * 0.5;
-    mesh(rbox(vw, 1.15, 0.08, 0.04), clay('#bfe3f2', 0.25), g, vx, 0.95, 0.27);
+    mesh(rbox(vw, 1.15, 0.08, 0.04), clay('#bfe3f2'), g, vx, 0.95, 0.27);
     if (sh.type === 'bakkal') {
       for (let r = 0; r < 3; r++) {
         mesh(rbox(vw - 0.1, 0.04, 0.12, 0.02), '#9c6b3c', g, vx, 0.5 + r * 0.36, 0.33);
@@ -322,18 +309,18 @@ window.Sahne3D = function (opts) {
       for (let k = 0; k < 6; k++) { const t = mesh(new T.TorusGeometry(0.1, 0.035, 10, 20), '#b5651d', g, vx - vw / 2 + 0.2 + (k % 3) * (vw - 0.4) / 2, k < 3 ? 1.2 : 0.8, 0.36); }
     } else {
       mesh(rbox(vw * 0.6, 0.5, 0.12, 0.05), '#7a4a2a', g, vx, 0.7, 0.36);
-      mesh(sph(0.22, 1, 1.2, 0.2), clay('#e8f2fb', 0.15), g, vx, 1.2, 0.33);
+      mesh(sph(0.22, 1, 1.2, 0.2), clay('#e8f2fb'), g, vx, 1.2, 0.33);
     }
     // kapı
     mesh(rbox(0.7, 1.8, 0.1, 0.05), '#6b4226', g, w * 0.3, 0.9, 0.27);
-    mesh(rbox(0.45, 0.6, 0.1, 0.04), clay('#bfe3f2', 0.25), g, w * 0.3, 1.35, 0.3);
+    mesh(rbox(0.45, 0.6, 0.1, 0.04), clay('#bfe3f2'), g, w * 0.3, 1.35, 0.3);
     mesh(sph(0.04), '#e8c27a', g, w * 0.3 + 0.25, 0.9, 0.34);
     if (sh.type === 'berber') {
       const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d');
       x.fillStyle = '#fff'; x.fillRect(0, 0, 64, 128); x.fillStyle = '#d62828';
       for (let k = -2; k < 6; k++) { x.beginPath(); x.moveTo(0, k * 32); x.lineTo(64, k * 32 - 24); x.lineTo(64, k * 32 - 10); x.lineTo(0, k * 32 + 14); x.fill(); }
       const tx = new T.CanvasTexture(c); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.colorSpace = T.SRGBColorSpace;
-      const pole = new T.Mesh(new T.CylinderGeometry(0.07, 0.07, 0.7, 16), new T.MeshStandardMaterial({ map: tx, roughness: 0.4 }));
+      const pole = tag(new T.Mesh(new T.CylinderGeometry(0.07, 0.07, 0.7, 16), toon('#ffffff', { map: tx })));
       pole.position.set(w * 0.08, 1.3, 0.35); pole.userData.ownTex = true; g.add(pole); o.pole = tx;
       mesh(sph(0.08), '#d62828', g, w * 0.08, 1.7, 0.35);
     }
@@ -378,7 +365,7 @@ window.Sahne3D = function (opts) {
 
   // ---------- Tehlikeler ----------
   const hazObjs = new Map();
-  const warnMat = new T.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.6, depthWrite: false });
+  const warnMat = new T.MeshBasicMaterial({ color: 0xe63946, transparent: true, opacity: 0.6, depthWrite: false });
   function warnFrame(g, w) {
     const f = new T.Group(); g.add(f);
     const add = (x0, z0, x1, z1) => {
@@ -392,49 +379,66 @@ window.Sahne3D = function (opts) {
     add(a, z0, b, z0); add(b, z0, b, z1); add(b, z1, a, z1); add(a, z1, a, z0);
     return f;
   }
+  // temas gölgesi: düşük kontrastlı tehlikeyi kaldırımdan ayırır (saydam: kontur almaz)
+  const contactMat = new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false });
+  const contactGeo = new T.CircleGeometry(0.5, 28).rotateX(-Math.PI / 2);
+  function contact(g, x, w, d) { const m = new T.Mesh(contactGeo, contactMat); m.scale.set(w, 1, d); m.position.set(x, 0.004, 0.05); m.renderOrder = -1; g.add(m); return m; }
+  const puddleMat = toon('#2a6fc0'), rippleMat = [0, 1].map(() => new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }));
   function buildHazard(h) {
+    curCls = FGF;
     const g = new T.Group(); g.position.set(h.x, 0, 0); scene.add(g);
     const o = { grp: g };
     const r = (() => { let s = h.seed || 1; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; })();
     o.warn = warnFrame(g, h.w);
     if (h.type === 'crack') {
-      mesh(new T.BoxGeometry(h.w, 0.02, 1.28), clay('#14100c', 0.9), g, h.w / 2, 0.006, 0, false);
+      mesh(new T.BoxGeometry(h.w, 0.02, 1.28), clay('#120e0c'), g, h.w / 2, 0.006, 0, false);
       const n = Math.max(2, Math.round(h.w / 0.12)), pw = h.w / n;
       for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) {
-        const m = mesh(rbox(pw * 0.86, 0.06, 0.36, 0.02, 2), ['#a89a82', '#b6a88f', '#9a8c74'][(i + j) % 3], g, pw * (i + 0.5), 0.012, -0.43 + j * 0.43, false);
+        const m = mesh(rbox(pw * 0.86, 0.06, 0.36, 0.02, 2), ['#8c806b', '#9a8c74', '#85796a'][(i + j) % 3], g, pw * (i + 0.5), 0.012, -0.43 + j * 0.43, false);
         m.rotation.set((r() - 0.5) * 0.25, (r() - 0.5) * 0.4, (r() - 0.5) * 0.25);
       }
     } else if (h.type === 'banana') {
+      contact(g, h.w / 2, h.w * 1.1, 0.42);
       o.peel = new T.Group(); o.peel.position.set(h.w / 2, 0.05, 0.05); g.add(o.peel);
       for (const a of [-1.0, 0.1, 1.1]) {
         const p = new T.Group(); p.rotation.y = a; o.peel.add(p);
-        const m = mesh(cap(0.045, 0.16), '#f7d038', p, 0.13, 0.0, 0); m.rotation.z = Math.PI / 2 - 0.25;
-        mesh(sph(0.02), '#5a4020', p, 0.24, 0.03, 0);
+        const m = mesh(cap(0.045, 0.16), '#ffd21f', p, 0.13, 0.0, 0); m.rotation.z = Math.PI / 2 - 0.25;
+        mesh(sph(0.02), '#4a3418', p, 0.24, 0.03, 0);
       }
       mesh(sph(0.07, 1, 0.8, 1), '#fff3b0', o.peel);
-      mesh(cap(0.025, 0.07), '#5a4020', o.peel, -0.05, 0.05, 0).rotation.z = 0.8;
+      mesh(cap(0.025, 0.07), '#4a3418', o.peel, -0.05, 0.05, 0).rotation.z = 0.8;
     } else if (h.type === 'puddle') {
-      const geo = new T.CylinderGeometry(0.5, 0.5, 0.02, 40); geo.scale(h.w, 1, 1.15);
-      mesh(geo, new T.MeshStandardMaterial({ color: '#3f8fcf', roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.9 }), g, h.w / 2, 0.008, 0, false);
-      const rim = new T.CylinderGeometry(0.5, 0.5, 0.012, 40); rim.scale(h.w * 1.06, 1, 1.2);
-      mesh(rim, clay('#2a5f8a', 0.4), g, h.w / 2, 0.003, 0, false);
+      // opak su: normal geçişinde de çizilir, kontur alır (yalnız halkalar saydam). Kenarı dalgalı leke: top gibi görünmesin
+      const p1 = r() * 6, p2 = r() * 6;
+      const blob = (sx, sz, th) => {
+        const sh = new T.Shape();
+        for (let i = 0; i <= 40; i++) {
+          const a = i / 40 * Math.PI * 2, k = 0.5 * (0.82 + 0.11 * Math.sin(3 * a + p1) + 0.07 * Math.sin(5 * a + p2));   // tehlike sınırını aşmaz
+          const x = Math.cos(a) * k * sx, y = Math.sin(a) * k * sz; i ? sh.lineTo(x, y) : sh.moveTo(x, y);
+        }
+        const ge = new T.ExtrudeGeometry(sh, { depth: th, bevelEnabled: false, curveSegments: 1 });
+        ge.rotateX(Math.PI / 2); return ge;
+      };
+      const pm = mesh(blob(h.w, 1.15, 0.02), puddleMat, g, h.w / 2, 0.022, 0, false); pm.userData.ownGeo = true;
+      const rm = mesh(blob(h.w * 1.04, 1.2, 0.016), clay('#1d4f80'), g, h.w / 2, 0.014, 0, false); rm.userData.ownGeo = true;
       o.ripples = [];
       for (let k = 0; k < 2; k++) {
-        const rg = new T.Mesh(new T.TorusGeometry(0.1, 0.008, 6, 24), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }));
-        rg.rotation.x = Math.PI / 2; rg.position.set(h.w * (0.35 + k * 0.3), 0.02, (k - 0.5) * 0.3); g.add(rg); o.ripples.push(rg);
+        const rg = new T.Mesh(G('ripple', () => new T.TorusGeometry(0.1, 0.012, 6, 24)), rippleMat[k]);
+        rg.rotation.x = Math.PI / 2; rg.position.set(h.w * (0.35 + k * 0.3), 0.026, (k - 0.5) * 0.3); g.add(rg); o.ripples.push(rg);
       }
     } else if (h.type === 'cat') {
+      o.shadow = contact(g, h.w / 2, h.w * 1.1, 0.62);
       const c = new T.Group(); c.position.set(h.w / 2, 0, 0.05); g.add(c); o.cat = c;
-      mesh(sph(0.28, 1.25, 0.55, 0.9), '#f2a65a', c, 0, 0.16, 0);
-      for (let k = -1; k <= 1; k++) mesh(cap(0.03, 0.2), '#d07a2d', c, k * 0.13, 0.3, 0).rotation.x = Math.PI / 2;
+      mesh(sph(0.28, 1.25, 0.55, 0.9), '#f08a24', c, 0, 0.16, 0);
+      for (let k = -1; k <= 1; k++) mesh(cap(0.03, 0.2), '#b85c12', c, k * 0.13, 0.3, 0).rotation.x = Math.PI / 2;
       const hd = new T.Group(); hd.position.set(0.3, 0.2, 0.12); c.add(hd); o.catHead = hd;
-      mesh(sph(0.15), '#f2a65a', hd);
-      for (const z of [-0.08, 0.08]) { const e = mesh(new T.ConeGeometry(0.06, 0.13, 12), '#f2a65a', hd, -0.01, 0.14, z); e.rotation.x = z > 0 ? 0.3 : -0.3; }
+      mesh(sph(0.15), '#f08a24', hd);
+      for (const z of [-0.08, 0.08]) { const e = mesh(G('ear', () => new T.ConeGeometry(0.06, 0.13, 12)), '#f08a24', hd, -0.01, 0.14, z); e.rotation.x = z > 0 ? 0.3 : -0.3; }
       o.sleepEyes = [mesh(sph(0.03, 1, 0.25, 1), '#3b2a1a', hd, 0.12, 0.03, -0.05, false), mesh(sph(0.03, 1, 0.25, 1), '#3b2a1a', hd, 0.12, 0.03, 0.05, false)];
       o.wakeEyes = [];
-      for (const z of [-0.055, 0.055]) { const e = new T.Group(); e.position.set(0.12, 0.04, z); hd.add(e); mesh(sph(0.045), clay('#ffffff', 0.3), e, 0, 0, 0, false); mesh(sph(0.022), clay('#111', 0.3), e, 0.035, 0, 0, false); e.visible = false; o.wakeEyes.push(e); }
+      for (const z of [-0.055, 0.055]) { const e = new T.Group(); e.position.set(0.12, 0.04, z); hd.add(e); mesh(sph(0.045), clay('#ffffff'), e, 0, 0, 0, false); mesh(sph(0.022), clay('#111'), e, 0.035, 0, 0, false); e.visible = false; o.wakeEyes.push(e); }
       mesh(sph(0.025), '#e46a8a', hd, 0.15, -0.03, 0, false);
-      const tail = mesh(new T.TorusGeometry(0.22, 0.045, 10, 24, Math.PI * 1.1), '#f2a65a', c, -0.15, 0.06, 0.12); tail.rotation.x = Math.PI / 2; tail.rotation.z = 2.2;
+      const tail = mesh(new T.TorusGeometry(0.22, 0.045, 10, 24, Math.PI * 1.1), '#f08a24', c, -0.15, 0.06, 0.12); tail.rotation.x = Math.PI / 2; tail.rotation.z = 2.2;
     }
     return o;
   }
@@ -453,12 +457,13 @@ window.Sahne3D = function (opts) {
         o.peel.position.set(h.w / 2 + t * 2.2, Math.max(0.05, 0.05 + 2.2 * t - 4.9 * t * t), 0.05);
         o.peel.rotation.set(t * 9, t * 5, t * 14);
       }
-      if (o.ripples) o.ripples.forEach((rg, k) => { const p = (time * 0.7 + k * 0.5) % 1; rg.scale.setScalar(0.5 + p * 2.5); rg.material.opacity = 0.6 * (1 - p); });
+      if (o.ripples) o.ripples.forEach((rg, k) => { const p = (time * 0.7 + k * 0.5) % 1; rg.scale.setScalar(0.5 + p * 2.5); rg.material.opacity = 0.7 * (1 - p); });
       if (o.cat) {
         if (h.hit) {
           const t = h.hitT;
           o.cat.position.set(h.w / 2 + t * 3.5, Math.max(0, 3 * t - 4.9 * t * t), 0.05);
           o.cat.rotation.z = Math.min(0.6, t * 2);
+          o.shadow.visible = false;
           o.sleepEyes.forEach(e => e.visible = false); o.wakeEyes.forEach(e => e.visible = true);
         } else {
           o.cat.scale.y = 1 + Math.sin(time * 2) * 0.03;
@@ -469,8 +474,9 @@ window.Sahne3D = function (opts) {
   }
 
   // ---------- Amca ----------
+  curCls = FG;
   const A = { root: new T.Group() }; scene.add(A.root);
-  const SKIN = '#f1c27d', SHIRT = '#9cc3e6', VEST = '#7a5230', PANT = '#34445f', PANT_D = '#29364c';
+  const SKIN = '#f1c27d', SHIRT = '#9cc3e6', VEST = '#6e4526', PANT = '#34445f', PANT_D = '#29364c';
   const faceMat = ownClay(SKIN);
   const bone = (r, len, color) => { const m = mesh(cap(r, len), color, A.root); m.userData.len = len + 2 * r; return m; };
   A.uaF = bone(0.07, 0.17, SHIRT); A.faF = bone(0.058, 0.17, SKIN);
@@ -480,7 +486,7 @@ window.Sahne3D = function (opts) {
     const g = new T.Group(); A.root.add(g);
     mesh(sph(0.075, 1.6, 0.6, 0.9), dark ? '#d9a865' : SKIN, g, 0.06, 0.0, 0);
     mesh(rbox(0.32, 0.04, 0.16, 0.018), '#5c3a1c', g, 0.06, -0.06, 0);
-    mesh(rbox(0.16, 0.06, 0.17, 0.03), dark ? '#7a4c22' : '#9b6530', g, 0.1, -0.005, 0);
+    mesh(rbox(0.16, 0.06, 0.17, 0.03), dark ? '#7f5226' : '#9b6530', g, 0.1, -0.005, 0);
     return g;
   }
   // bacaklar fiziksel olarak sabit: 0 = uzak (koyu), 1 = yakın; rol (basan/salınan) her adımda değişir
@@ -496,9 +502,10 @@ window.Sahne3D = function (opts) {
   mesh(new T.TorusGeometry(0.205, 0.03, 8, 32), '#2b1c10', A.torso, 0.02, 0.05, 0).rotation.x = Math.PI / 2;
   mesh(rbox(0.05, 0.06, 0.08, 0.015), '#e8c27a', A.torso, 0.24, 0.05, 0);
   for (let k = 0; k < 3; k++) mesh(sph(0.018), '#f4f4f4', A.torso, 0.26 - k * 0.02, 0.38 - k * 0.11, 0, false);
-  mesh(new T.TorusGeometry(0.06, 0.008, 6, 16, Math.PI), clay('#e8c27a', 0.3), A.torso, 0.12, 0.2, 0.17, false).rotation.z = Math.PI;  // saat zinciri
+  mesh(new T.TorusGeometry(0.06, 0.008, 6, 16, Math.PI), clay('#e8c27a'), A.torso, 0.12, 0.2, 0.17, false).rotation.z = Math.PI;  // saat zinciri
   mesh(cap(0.07, 0.08), '#e8b277', A.torso, 0.02, 0.64, 0);
   // kafa
+  curCls = FGF;   // kafa: yarım ton yok
   A.head = new T.Group(); A.root.add(A.head);
   A.face = new T.Group(); A.head.add(A.face);
   const F = A.face;
@@ -508,8 +515,8 @@ window.Sahne3D = function (opts) {
   mesh(sph(0.12, 1, 1.3, 1.6), '#d9d9d9', F, -0.12, -0.02, 0);
   A.cheeks = [mesh(sph(0.05, 1, 0.8, 0.5), clay('#ec8a7a'), F, 0.13, -0.08, 0.16, false), mesh(sph(0.05, 1, 0.8, 0.5), clay('#ec8a7a'), F, 0.13, -0.08, -0.16, false)];
   A.mus = new T.Group(); A.mus.position.set(0.19, -0.1, 0); F.add(A.mus);
-  mesh(sph(0.1, 0.8, 0.45, 1.25), '#5d5d5d', A.mus, 0, 0, -0.08).rotation.x = 0.35;
-  mesh(sph(0.1, 0.8, 0.45, 1.25), '#5d5d5d', A.mus, 0, 0, 0.08).rotation.x = -0.35;
+  mesh(sph(0.1, 0.8, 0.45, 1.25), '#4a4a4a', A.mus, 0, 0, -0.08).rotation.x = 0.35;
+  mesh(sph(0.1, 0.8, 0.45, 1.25), '#4a4a4a', A.mus, 0, 0, 0.08).rotation.x = -0.35;
   A.mouthO = mesh(sph(0.055, 0.6, 1, 1), '#6b1f1f', F, 0.18, -0.2, 0, false);
   A.smile = mesh(new T.TorusGeometry(0.06, 0.018, 8, 16, Math.PI), '#6b1f1f', F, 0.19, -0.19, 0, false); A.smile.rotation.set(0, Math.PI / 2, Math.PI);
   A.teeth = mesh(rbox(0.04, 0.05, 0.15, 0.015), '#ffffff', F, 0.2, -0.19, 0, false);
@@ -517,8 +524,8 @@ window.Sahne3D = function (opts) {
   A.eyes = []; A.brows = []; A.xEyes = [];
   for (const z of [-0.09, 0.09]) {
     const e = new T.Group(); e.position.set(0.18, 0.06, z); F.add(e);
-    mesh(sph(0.07, 0.8, 1, 1), clay('#ffffff', 0.25), e, 0, 0, 0, false);
-    e.userData.pu = mesh(sph(0.04), clay('#1d140d', 0.25), e, 0.05, 0, 0, false);
+    mesh(sph(0.07, 0.8, 1, 1), clay('#ffffff'), e, 0, 0, 0, false);
+    e.userData.pu = mesh(sph(0.04), clay('#1d140d'), e, 0.05, 0, 0, false);
     A.eyes.push(e);
     const b = mesh(cap(0.028, 0.1), '#7a7a7a', F, 0.2, 0.16, z); b.rotation.x = Math.PI / 2; A.brows.push(b);
     const x = new T.Group(); x.position.set(0.21, 0.06, z); F.add(x);
@@ -531,17 +538,18 @@ window.Sahne3D = function (opts) {
   mesh(rbox(0.22, 0.03, 0.34, 0.015), '#444444', capG, 0.24, -0.02, 0).rotation.z = -0.15;
   mesh(sph(0.03), '#444444', capG, 0, 0.14, 0);
   // ter damlaları ve yıldızlar
-  A.sweat = [0, 1, 2].map(() => mesh(sph(0.025, 0.8, 1.3, 0.8), new T.MeshStandardMaterial({ color: '#8fd3ff', roughness: 0.1 }), A.head, 0, 0, 0, false));
+  A.sweat = [0, 1, 2].map(() => mesh(sph(0.025, 0.8, 1.3, 0.8), '#8fd3ff', A.head, 0, 0, 0, false));
   const starShape = new T.Shape();
   for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, rr = i % 2 ? 0.035 : 0.08; const x = Math.sin(a) * rr, y = Math.cos(a) * rr; i ? starShape.lineTo(x, y) : starShape.moveTo(x, y); }
   const starGeo = new T.ExtrudeGeometry(starShape, { depth: 0.025, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 1 });
-  A.stars = [0, 1, 2].map(() => mesh(starGeo, clay('#ffd93b', 0.5), scene, 0, 0, 0, false));
+  A.stars = [0, 1, 2].map(() => mesh(starGeo, clay('#ffd93b'), scene, 0, 0, 0, false));
+  curCls = FG;
   // file poşet + tespih
   A.bag = new T.Group(); scene.add(A.bag);
   for (const [x, y, z] of [[-0.05, 0, 0.03], [0.05, 0.01, -0.02], [0, 0.08, 0], [0, -0.07, 0.02]]) mesh(sph(0.06), '#f39c12', A.bag, x, y, z);
   mesh(cap(0.03, 0.35), '#5fae4d', A.bag, 0.06, 0.18, 0).rotation.z = -0.4;
   mesh(cap(0.032, 0.08), '#f3f0e0', A.bag, 0.0, 0.03, 0).rotation.z = -0.4;
-  A.bag.add(new T.Mesh(new T.SphereGeometry(0.13, 10, 8), new T.MeshStandardMaterial({ color: '#d62828', wireframe: true })));
+  A.bag.add(tag(new T.Mesh(new T.SphereGeometry(0.13, 10, 8), toon('#d62828', { wireframe: true }))));
   A.bagCord = mesh(cap(0.008, 0.2), '#d62828', scene, 0, 0, 0, false);
   A.tespih = mesh(new T.TorusGeometry(0.08, 0.016, 6, 18), '#8e2b2b', scene);
   A.tassel = mesh(sph(0.025), '#c99b3b', scene, 0, 0, 0, false);
@@ -618,7 +626,7 @@ window.Sahne3D = function (opts) {
 
   // ---------- Parçacıklar (sıçrama, toz) ----------
   const pPool = [];
-  for (let i = 0; i < 40; i++) { const m = mesh(sph(1), new T.MeshStandardMaterial({ color: '#fff', roughness: 0.4, transparent: true }), scene, 0, -5, 0, false); m.visible = false; pPool.push(m); }
+  for (let i = 0; i < 40; i++) { const m = mesh(sph(1), toon('#ffffff', { transparent: true }), scene, 0, -5, 0, false); m.visible = false; pPool.push(m); }
   function updateParticles() {
     let k = 0;
     for (const p of S.particles) {
@@ -641,108 +649,124 @@ window.Sahne3D = function (opts) {
     frames++;
     if (frames > 60) { slowSum += dt; if (frames === 240 && slowSum / 180 > 0.028) setLow(); }
   }
+  // düşük kalite: gölge haritası, MSAA ve yüksek piksel oranı düşer; kontur ve toon gölge KALIR
   function setLow() {
     low = true; renderer.shadowMap.enabled = false; sun.castShadow = false;
-    renderer.setPixelRatio(1); resize(W, H);
+    renderer.setPixelRatio(1);
+    if (ink) ink.lowQuality();
+    resize(W, H);
     scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
   }
 
-  // ---------- Mürekkep son işlemi: kenar çizgisi + yarım ton nokta + kağıt ----------
+  // ---------- Mürekkep son işlemi: sınıflı kontur + gölgede yarım ton + kağıt ----------
+  // Renk geçişi (MSAA) + normal/derinlik/sınıf geçişi, sonra tam ekran dörtgende birleştirme.
   let ink = null;
-  if (FLAT) {
+  const caps = renderer.capabilities, ext = renderer.extensions;
+  const canDepth = caps.isWebGL2 || ext.has('WEBGL_depth_texture');
+  const rtType = (caps.isWebGL2 || ext.has('EXT_color_buffer_half_float')) ? T.HalfFloatType : T.UnsignedByteType;
+  if (canDepth) {
     const mk = depth => {
-      const rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType });
+      const rt = new T.WebGLRenderTarget(4, 4, { type: rtType });
       if (depth) { rt.depthTexture = new T.DepthTexture(4, 4); rt.depthTexture.type = T.UnsignedIntType; }
-      if (PIX) { rt.texture.minFilter = rt.texture.magFilter = T.NearestFilter; if (rt.depthTexture) rt.depthTexture.minFilter = rt.depthTexture.magFilter = T.NearestFilter; }
       return rt;
     };
     const rtC = mk(false), rtN = mk(true);
-    if (INK) rtC.samples = 4;
-    const normMat = new T.MeshNormalMaterial();
+    if (caps.isWebGL2) rtC.samples = 4;
+    // normal (görüş uzayı) + alfa = kontur sınıfı / 3
+    const normMat = normMatRef = new T.ShaderMaterial({
+      uniforms: { uCls: clsU },
+      vertexShader: `varying vec3 vN;
+        void main(){
+          #include <beginnormal_vertex>
+          #include <defaultnormal_vertex>
+          vN = normalize(transformedNormal);
+          #include <begin_vertex>
+          #include <project_vertex>
+        }`,
+      fragmentShader: `uniform float uCls; varying vec3 vN;
+        void main(){ vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; gl_FragColor = vec4(n * 0.5 + 0.5, uCls / 3.0); }`
+    });
     const quadMat = new T.ShaderMaterial({
       uniforms: { tC: { value: rtC.texture }, tN: { value: rtN.texture }, tD: { value: rtN.depthTexture },
                   res: { value: new T.Vector2(4, 4) }, px: { value: 1 }, seed: seedU, near: { value: camera.near }, far: { value: camera.far } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: PIX ? `
-        uniform sampler2D tC, tN, tD; uniform vec2 res; uniform float near, far; varying vec2 vUv;
-        float ld(vec2 uv){ float z = texture2D(tD, uv).x; return near * far / (far - z * (far - near)); }
-        float bayer(vec2 p){
-          int x = int(mod(p.x, 4.0)), y = int(mod(p.y, 4.0)); int i = x + y * 4;
-          float m[16]; m[0]=0.;m[1]=8.;m[2]=2.;m[3]=10.;m[4]=12.;m[5]=4.;m[6]=14.;m[7]=6.;m[8]=3.;m[9]=11.;m[10]=1.;m[11]=9.;m[12]=15.;m[13]=7.;m[14]=13.;m[15]=5.;
-          float r = 0.0; for (int k = 0; k < 16; k++) if (k == i) r = m[k];
-          return r / 16.0 - 0.5;
-        }
-        void main(){
-          vec2 px = floor(vUv * res) + 0.5, uv = px / res, o = 1.0 / res;
-          vec3 c = pow(max(texture2D(tC, uv).rgb, 0.0), vec3(1.0 / 2.2));
-          // sınırlı palet: kanal başına 8 seviye + 4x4 Bayer titreme
-          c = floor(clamp(c + bayer(px) * 0.05, 0.0, 1.0) * 7.0 + 0.5) / 7.0;
-          // 1 piksel kontur: önde kalan nesnenin dış kenarı
-          float d = ld(uv), e = 0.0;
-          e = max(e, step(0.12, (ld(uv + vec2(o.x, 0.0)) - d) / d));
-          e = max(e, step(0.12, (ld(uv - vec2(o.x, 0.0)) - d) / d));
-          e = max(e, step(0.12, (ld(uv + vec2(0.0, o.y)) - d) / d));
-          e = max(e, step(0.12, (ld(uv - vec2(0.0, o.y)) - d) / d));
-          c = mix(c, c * 0.25 + vec3(0.03, 0.02, 0.05), e);
-          gl_FragColor = vec4(c, 1.0);
-        }` : `
+      fragmentShader: `
         uniform sampler2D tC, tN, tD; uniform vec2 res; uniform float px, seed, near, far; varying vec2 vUv;
         float ld(vec2 uv){ float z = texture2D(tD, uv).x; return near * far / (far - z * (far - near)); }
-        vec3 nn(vec2 uv){ return texture2D(tN, uv).xyz * 2.0 - 1.0; }
         float h21(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        float clsOf(float a){ return floor(a * 3.0 + 0.5); }
+        // sınıf başına kontur yarıçapı (CSS px): ön 1.5 (=3 px çizgi), orta 1.0 (=2 px), arka 0.75 (=1.5 px)
+        float radOf(float c){ return c < 1.5 ? 1.5 : (c < 2.5 ? 1.0 : 0.75); }
         void main(){
           vec2 uv = vUv;
-          // el çizimi titreşimi: çizgiler saniyede 12 kez hafifçe oynar
-          vec2 j = (vec2(h21(floor(uv * 60.0) + seed), h21(floor(uv * 60.0) - seed)) - 0.5) * px * 0.9 / res;
-          vec2 o = px * 1.7 / res;
+          float cls0 = clsOf(texture2D(tN, uv).a);
+          // el çizimi titreşimi: hafif, saniyede 8 kez; arka planda yok
+          vec2 j = cls0 < 2.5 ? (vec2(h21(floor(uv * 60.0) + seed), h21(floor(uv * 60.0) - seed)) - 0.5) * px * 0.35 / res : vec2(0.0);
           vec2 q = uv + j;
-          float d = ld(q), e = 0.0;
-          vec3 n = nn(q);
-          vec2 offs[4]; offs[0] = vec2(o.x, 0.0); offs[1] = vec2(-o.x, 0.0); offs[2] = vec2(0.0, o.y); offs[3] = vec2(0.0, -o.y);
-          for (int i = 0; i < 4; i++) {
-            float dn = ld(q + offs[i]);
-            e = max(e, smoothstep(0.02, 0.05, abs(dn - d) / min(d, dn)));
-            e = max(e, smoothstep(0.75, 0.45, dot(n, nn(q + offs[i]))));
+          vec4 nc = texture2D(tN, q);
+          float d = ld(q), cls = clsOf(nc.a);
+          vec3 n = nc.xyz * 2.0 - 1.0;
+          float eS = 0.0, eW = 0.0;
+          vec2 dirs[4]; dirs[0] = vec2(1.0, 0.0); dirs[1] = vec2(-1.0, 0.0); dirs[2] = vec2(0.0, 1.0); dirs[3] = vec2(0.0, -1.0);
+          for (int ri = 0; ri < 3; ri++) {
+            float r = ri == 0 ? 0.75 : (ri == 1 ? 1.0 : 1.5);
+            for (int i = 0; i < 4; i++) {
+              vec2 sq = q + dirs[i] * px * r / res;
+              vec4 sn = texture2D(tN, sq);
+              float sd = ld(sq), sc = clsOf(sn.a);
+              float rel = abs(sd - d) / min(sd, d);
+              float ec = sd < d ? sc : cls;            // çizgi öndeki nesneye ait
+              if (r > radOf(ec) + 0.01) continue;
+              // dış hat: derinlik farkı (ön planda belirgin; orta/arka planda cephe kabartmaları için daha hassas) + sınıf sınırı
+              float e = ec < 1.5 ? smoothstep(0.02, 0.05, rel) : smoothstep(0.004, 0.009, rel);
+              if (sc != cls) e = 1.0;                  // tehlike/kaldırım, esnaf/duvar
+              // iç çizgiler (normal kırığı) her sınıfta ince: yalnız en iç halka (yüz ayrıntıları leke olmasın)
+              if (ri == 0 && rel < 0.05) { float dn = dot(n, sn.xyz * 2.0 - 1.0); e = max(e, ec < 2.5 ? smoothstep(0.75, 0.45, dn) : smoothstep(0.6, 0.3, dn)); }
+              if (ec < 2.5) eS = max(eS, e); else eW = max(eW, e);
+            }
           }
           vec3 c = pow(max(texture2D(tC, uv).rgb, 0.0), vec3(1.0 / 2.2));
           float lum = dot(c, vec3(0.299, 0.587, 0.114));
-          c = clamp(mix(vec3(lum), c, 1.25), 0.0, 1.0);   // çizgi roman doygunluğu
-          // yarım ton: koyu bölgelerde 45° nokta ızgarası
-          vec2 g = gl_FragCoord.xy / (5.0 * px);
-          g = mat2(0.7071, -0.7071, 0.7071, 0.7071) * g;
-          float dist = length(fract(g) - 0.5);
-          float dotR = clamp((0.62 - lum) * 1.1, 0.0, 0.48);
-          float ht = 1.0 - smoothstep(dotR - 0.06, dotR + 0.06, dist);
-          c = mix(c, c * 0.5, ht * 0.85);
-          // kağıt dokusu
-          c *= 0.97 + 0.03 * h21(floor(gl_FragCoord.xy / max(1.0, px)));
-          c = mix(c, vec3(0.08, 0.06, 0.07), e);
+          c = clamp(mix(vec3(lum), c, 1.10), 0.0, 1.0);
+          // yarım ton: yalnız gölgede (lum < 0.35), yüz/tehlike (sınıf 1) hariç; ızgara 6 CSS px
+          if (lum < 0.35 && abs(cls0 - 1.0) > 0.5) {
+            vec2 g = mat2(0.7071, -0.7071, 0.7071, 0.7071) * (gl_FragCoord.xy / (6.0 * px));
+            float dist = length(fract(g) - 0.5);
+            float dotR = (0.35 - lum) / 0.35 * 0.30;
+            float ht = (1.0 - smoothstep(dotR * 0.8, dotR + 0.03, dist)) * smoothstep(0.0, 0.04, dotR);
+            c = mix(c, c * 0.5, ht * 0.35);
+          }
+          // kağıt dokusu (statik, ±%1.5)
+          c *= 0.985 + 0.015 * h21(floor(gl_FragCoord.xy / max(1.0, px)));
+          c = mix(c, mix(c, vec3(0.227, 0.2, 0.251), 0.7), eW * (1.0 - eS));
+          c = mix(c, vec3(0.078, 0.063, 0.078), eS);
           gl_FragColor = vec4(c, 1.0);
         }`,
       depthTest: false, depthWrite: false
     });
     const qScene = new T.Scene(), qCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     qScene.add(new T.Mesh(new T.PlaneGeometry(2, 2), quadMat));
-    const hidden = [], bufSize = new T.Vector2();
+    const hidden = [], bufSize = new T.Vector2(), clearN = new T.Color(0.5, 0.5, 1.0);
     ink = {
       resize() {
         renderer.getDrawingBufferSize(bufSize);
-        if (PIX) { const k = 300 / bufSize.y; bufSize.set(Math.round(bufSize.x * k), 300); }   // ~300 piksel yükseklik
         rtC.setSize(bufSize.x, bufSize.y); rtN.setSize(bufSize.x, bufSize.y);
         quadMat.uniforms.res.value.copy(bufSize);
-        quadMat.uniforms.px.value = Math.max(1, bufSize.y / 760);
+        quadMat.uniforms.px.value = Math.max(1, bufSize.y / 844);   // 1 CSS px (390x844 tasarım) kaç tampon pikseli
       },
+      lowQuality() { if (rtC.samples) { rtC.samples = 0; rtC.dispose(); } },
       render() {
         renderer.setRenderTarget(rtC); renderer.render(scene, camera);
-        // normal + derinlik geçişi (saydam nesneler çizgi almaz)
+        // normal + derinlik + sınıf geçişi (saydam nesneler çizgi almaz)
         hidden.length = 0;
         scene.traverseVisible(o => { if (o.material && o.material.transparent) hidden.push(o); });
-        hidden.forEach(o => o.visible = false);
+        for (const o of hidden) o.visible = false;
         const bg = scene.background; scene.background = null;
-        scene.overrideMaterial = normMat; renderer.shadowMap.autoUpdate = false;
+        renderer.setClearColor(clearN, 1);
+        scene.overrideMaterial = normMat; renderer.shadowMap.autoUpdate = false; normPass = true;
         renderer.setRenderTarget(rtN); renderer.render(scene, camera);
-        scene.overrideMaterial = null; renderer.shadowMap.autoUpdate = true; scene.background = bg;
-        hidden.forEach(o => o.visible = true);
+        scene.overrideMaterial = null; renderer.shadowMap.autoUpdate = true; normPass = false; scene.background = bg;
+        for (const o of hidden) o.visible = true;
         renderer.setRenderTarget(null); renderer.render(qScene, qCam);
       }
     };
@@ -752,7 +776,7 @@ window.Sahne3D = function (opts) {
   function render(v) {
     const { pose, ex, time, camX, shake, dt } = v;
     autoQuality(dt);
-    const sd = Math.floor(time * 12) % 7;
+    const sd = Math.floor(time * 8) % 7;
     if (sd !== lastSeed) { seedU.value = sd; lastSeed = sd; }
     updateTiles(camX); updateHouses(camX);
     strip.position.x = camX;
@@ -762,7 +786,7 @@ window.Sahne3D = function (opts) {
     updateHazards(camX, time, v.front, S.mode === 'play');
     updateAmca(pose, ex, time);
     updateParticles();
-    const sx = shake ? (Math.random() - 0.5) * shake * 0.12 : 0, sy = shake ? (Math.random() - 0.5) * shake * 0.12 : 0;
+    const sx = shake ? (Math.random() - 0.5) * shake * 0.08 : 0, sy = shake ? (Math.random() - 0.5) * shake * 0.08 : 0;
     camera.position.set(camX + 1.3 + sx, 3.3 + sy, 7.9);
     camera.lookAt(camX + 1.05, 2.05, 0);
     sun.position.set(camX + 3, 7, 5); sun.target.position.set(camX + 1, 0, 0);
@@ -774,6 +798,6 @@ window.Sahne3D = function (opts) {
     return [(pv.x + 1) / 2 * W, (1 - pv.y) / 2 * H];
   }
   const legs = () => A.legs.map(L => L.ft).map(m => ({ x: m.position.x, y: m.position.y, z: m.position.z }));
-  return { render, project, resize, isLow: () => low, legs, keeperZ: SHOP_Z + 0.55, tilesVisible: () => tiles.visible && !tiles.frustumCulled };
+  return { render, project, resize, isLow: () => low, setLow, inkOn: () => !!ink, legs, keeperZ: SHOP_Z + 0.55, tilesVisible: () => tiles.visible && !tiles.frustumCulled };
 };
 })();

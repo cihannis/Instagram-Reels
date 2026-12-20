@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#ffcf8a">
+<meta name="theme-color" content="#7cc6ee">
 <title>Terlikli Amca</title>
-<meta name="claude:search" content="Terlikli Amca, bas-tut-bırak kontrollü, fizik tabanlı sonsuz yürüme oyunu; claymation (hamur) tarzı 3D grafiklerle. Basılı tutarak terlikli, bıyıklı amcanın bacağını uzatır, bırakarak adım attırırsın; kaldırımdaki çatlaklara, muz kabuklarına, su birikintilerine ve uyuyan kedilere basmadan pazara yürütürsün. Bakkal, manav, kahvehane, simitçi ve berber önünden geçerken esnaf seslenir; yanlış adımda komik ragdoll düşüşler.">
+<meta name="claude:search" content="Terlikli Amca, bas-tut-bırak kontrollü, fizik tabanlı sonsuz yürüme oyunu; kalın konturlu çizgi roman tarzı 3D grafiklerle. Basılı tutarak terlikli, bıyıklı amcanın bacağını uzatır, bırakarak adım attırırsın; kaldırımdaki çatlaklara, muz kabuklarına, su birikintilerine ve uyuyan kedilere basmadan pazara yürütürsün. Bakkal, manav, kahvehane, simitçi ve berber önünden geçerken esnaf seslenir; yanlış adımda komik ragdoll düşüşler.">
 <style>
   html,body{margin:0;height:100%;background:#2b2f3a;overflow:hidden;overscroll-behavior:none}
   body{display:flex;align-items:center;justify-content:center}
@@ -13,6 +13,13 @@
   canvas{position:absolute;left:0;top:0;display:block;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
   #hud{z-index:2}
   #gl{z-index:1}
+  /* Bangers — Vernon Adams, SIL Open Font License 1.1 (fonts/OFL.txt). Yerel dosya, ağdan çekilmez. */
+  @font-face{font-family:'Bangers';font-style:normal;font-weight:400;font-display:swap;
+    src:url(fonts/bangers-latin-400-normal.woff2) format('woff2');
+    unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+  @font-face{font-family:'Bangers';font-style:normal;font-weight:400;font-display:swap;
+    src:url(fonts/bangers-latin-ext-400-normal.woff2) format('woff2');
+    unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 </style>
 </head>
 <body>
@@ -31,10 +38,9 @@ const ANK = 0.07;             // bilek yüksekliği
 const OVERLAP = 0.04;         // tehlikeyle izin verilen örtüşme
 const LAND_T = 0.10;          // ayağın yere inme animasyonu
 const FALL_T = 1.7;           // düşüşten sonra bitiş ekranına kadar
-const BEST_KEY = 'terlikliAmca.best', MUTE_KEY = 'terlikliAmca.mute', STIL_KEY = 'terlikliAmca.stil';
-let stil = 'hamur';
-const STILLER = ['hamur', 'ink', 'piksel'], STIL_AD = { hamur: 'Hamur', ink: 'Çizgi roman', piksel: 'Piksel' };
-try { const v = localStorage.getItem(STIL_KEY); if (STILLER.includes(v)) stil = v; } catch (e) {}
+const BEST_KEY = 'terlikliAmca.best', MUTE_KEY = 'terlikliAmca.mute';
+try { localStorage.removeItem('terlikliAmca.stil'); } catch (e) {}   // eski stil seçimi artık yok: tek stil çizgi roman
+const HIT_FREEZE = 0.07;      // yere çarpınca kısa kare donması (çizim sürer)
 // çizgi roman efekt yazıları
 const SFX = { crack: 'ÇAT!', banana: 'VIIIZ!', puddle: 'ŞLAP!', cat: 'PAT!', split: 'CIRRT!' };
 const speedAt = d => 1.2 + 0.8 * Math.min(1, Math.max(0, d) / 300);
@@ -129,7 +135,7 @@ function reset(seed) {
   S.pelvis = { x: 0.18, y: 0.9 };
   S.bag = null;
   S.hazards = []; S.nextHX = 2.6;
-  S.reason = null; S.fallT = 0; S.rag = null; S.newBest = false; S.steps = 0;
+  S.reason = null; S.fallT = 0; S.rag = null; S.newBest = false; S.steps = 0; S.freeze = 0; S.shake = 0;
   S.particles = []; S.popups = []; S.milestone = 50; S.overT = 0; S.relief = 0;
   S.camX = 0.2;
   S.shops = []; S.nextShopX = 3.2; S.shopRng = mulberry32((seed ^ 0x5eed) >>> 0); S.witness = null;
@@ -174,7 +180,7 @@ function fall(reason, h) {
   S.rag = makeRagdoll(poseNow(), reason);
   Sound.fall(reason);
   shopsWitness();
-  S.sfx = { text: SFX[reason], t: 0, x: S.pelvis.x, y: 0.5 };
+  S.sfx = { text: SFX[reason], t: 0, rot: (Math.random() - 0.5) * 0.28 };
   if (reason === 'puddle') splash(h.x + h.w / 2, 18, '#7cc4f2');
   if (reason === 'cat') splash(h.x + h.w / 2, 10, '#f2a65a');
 }
@@ -190,6 +196,7 @@ function gameOver() {
 
 // ---------- Simülasyon adımı ----------
 function step(dt) {
+  if (S.freeze > 0) { S.freeze -= dt; return; }   // kare donması: mantık durur
   S.time += dt;
   if (S.paused) return;
   if (S.mode === 'play') {
@@ -216,7 +223,7 @@ function step(dt) {
   if (S.sfx) S.sfx.t += dt;
   if (S.relief > 0) S.relief = Math.max(0, S.relief - dt);
   S.popups = S.popups.filter(p => p.t < 1.4);
-  if (S.shake > 0) S.shake = Math.max(0, S.shake - dt * 3);
+  if (S.shake > 0) S.shake = Math.max(0, S.shake - dt * 4);
 }
 
 // ---------- Poz (yürürken) ----------
@@ -357,7 +364,7 @@ function stepRagdoll(R, dt) {
         const fr = (R.t < R.slip && (k === 'ankF' || k === 'ankB' || k === 'kneeF')) ? 0.995 : 0.82;
         p.px = p.x - (p.x - p.px) * fr;
         if (!R.hitGround && (k === 'hip' || k === 'head' || k === 'neck')) {
-          R.hitGround = true; S.shake = 1; Sound.thud();
+          R.hitGround = true; S.shake = 1; S.freeze = HIT_FREEZE; Sound.thud();
           dust(p.x);
         }
       }
@@ -647,7 +654,7 @@ let W = 0, H = 0, DPR = 1, SC = 100;
 let R3 = null, glError = null;
 try {
   if (!window.THREE || !window.Sahne3D) throw new Error('3D kütüphanesi yüklenemedi');
-  R3 = window.Sahne3D({ S, keeperX, SHOP_TYPES, canvas: glc, stil });
+  R3 = window.Sahne3D({ S, keeperX, SHOP_TYPES, canvas: glc });
 } catch (e) { glError = e.message; R3 = null; }
 function resize() {
   DPR = Math.min(3, window.devicePixelRatio || 1);
@@ -662,121 +669,256 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-function bubble(x, y, text, bg = '#fff') {
-  g.font = `900 ${Math.round(SC * 0.17)}px ${FONT}`;
-  const tw = g.measureText(text).width, pad = SC * 0.1, h = SC * 0.3;
-  const bx = Math.max(6, Math.min(W - tw - pad * 2 - 6, x - tw / 2 - pad));
-  g.fillStyle = bg; g.strokeStyle = '#222'; g.lineWidth = 2.5;
-  g.beginPath(); g.roundRect ? g.roundRect(bx, y - h, tw + pad * 2, h, h / 2) : g.rect(bx, y - h, tw + pad * 2, h); g.fill(); g.stroke();
-  g.beginPath(); g.moveTo(x - 6, y - 1); g.lineTo(x + 2, y + 12); g.lineTo(x + 8, y - 1); g.fill();
-  g.fillStyle = '#222'; g.textAlign = 'left'; g.textBaseline = 'middle';
-  g.fillText(text, bx + pad, y - h / 2 + 1);
+// ---------- Çizgi roman arayüzü (2D) ----------
+const INKC = '#141014', PAPER = '#fffaf0', RED = '#e63946', YEL = '#ffd93b', NARR = '#ffe9a8', GREEN = '#2a9d4a';
+// Bangers yerel dosyadan yüklenir; yüklenene kadar sistem fontu (italik 900) yedeği kullanılır
+let fontOk = false;
+try {
+  if (document.fonts && document.fonts.load) document.fonts.load('40px Bangers', 'ŞĞİÇÖÜ şğıçöü 0123456789 m!').then(f => { fontOk = f.length > 0 && document.fonts.check('40px Bangers', 'ŞĞİ'); }, () => {});
+} catch (e) {}
+const comicFont = size => fontOk ? `${Math.round(size)}px Bangers,${FONT}` : `italic 900 ${Math.round(size * 0.86)}px ${FONT}`;
+const bodyFont = size => `800 ${Math.round(size)}px ${FONT}`;
+// kalın konturlu, sert gölgeli başlık/efekt yazısı
+function comic(t, x, y, size, fill = '#fff', o = {}) {
+  g.font = comicFont(size); g.textAlign = o.align || 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  const lw = o.lw !== undefined ? o.lw : Math.max(3, size * 0.16), sh = o.sh !== undefined ? o.sh : 3;
+  y += size * 0.04;
+  if (sh) { g.fillStyle = g.strokeStyle = o.shadow || INKC; g.lineWidth = lw; g.strokeText(t, x + sh, y + sh); g.fillText(t, x + sh, y + sh); }
+  if (!fontOk && lw) { g.strokeStyle = INKC; g.lineWidth = lw + size * 0.08; g.strokeText(t, x, y); g.strokeStyle = '#fff'; g.lineWidth = size * 0.08; g.strokeText(t, x, y); }
+  else if (lw) { g.strokeStyle = o.stroke || INKC; g.lineWidth = lw; g.strokeText(t, x, y); }
+  g.fillStyle = fill; g.fillText(t, x, y);
 }
-
-function txt(t, x, y, size, col = '#fff', weight = 900, align = 'center', stroke = true) {
-  g.font = `${weight} ${Math.round(size)}px ${FONT}`; g.textAlign = align; g.textBaseline = 'middle';
-  if (stroke) { g.lineWidth = Math.max(3, size * 0.16); g.strokeStyle = 'rgba(30,30,40,0.85)'; g.lineJoin = 'round'; g.strokeText(t, x, y); }
-  g.fillStyle = col; g.fillText(t, x, y);
+function txt(t, x, y, size, col = INKC, align = 'center') {
+  g.font = bodyFont(size); g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText(t, x, y);
 }
-function card(x, y, w, h) {
-  g.fillStyle = 'rgba(255,250,240,0.96)'; g.strokeStyle = '#2b2f3a'; g.lineWidth = 4;
-  g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, 22) : g.rect(x, y, w, h); g.fill(); g.stroke();
+// düz köşeli kutu, kenar + sert gölge
+function panel(x, y, w, h, fill, lw = 3, sh = 3) {
+  if (sh) { g.fillStyle = INKC; g.fillRect(x + sh, y + sh, w, h); }
+  g.fillStyle = fill; g.fillRect(x, y, w, h);
+  g.lineWidth = lw; g.strokeStyle = INKC; g.strokeRect(x, y, w, h);
 }
-const MUTE_BTN = () => ({ x: W - 54, y: 14, w: 42, h: 42 });
-const STIL_BTN = () => ({ x: 12, y: 14, w: 168, h: 42 });
-// patlama yıldızı içinde çizgi roman yazısı
-function drawSfx(x, y, f) {
-  const k = Math.min(1, f.t / 0.12), fade = Math.max(0, Math.min(1, (1.6 - f.t) / 0.4));
-  if (fade <= 0) return;
-  const r = SC * 0.62 * (0.6 + 0.4 * k) * (1 + 0.04 * Math.sin(f.t * 30));
-  g.save(); g.globalAlpha = fade; g.translate(x, y); g.rotate(-0.12);
+// anlatı kutusu (sarı): kısa metin, ortalanmış
+function narr(t, cx, cy, size = 14, comicType = true) {
+  g.font = comicType ? comicFont(size) : bodyFont(size);
+  const w = g.measureText(t).width + size * 1.1, h = size * 1.7;
+  panel(cx - w / 2, cy - h / 2, w, h, NARR, 2, 2);
+  g.fillStyle = INKC; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(t, cx, cy + (comicType ? size * 0.06 : 1));
+  return { x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2 };
+}
+function button(b, label, fill, pressed, enabled = true) {
+  const o = pressed ? 3 : 0;
+  g.globalAlpha = enabled ? 1 : 0.55;
+  panel(b.x + o, b.y + o, b.w, b.h, fill, 3, pressed ? 0 : 3);
+  comic(label, b.x + o + b.w / 2, b.y + o + b.h / 2, Math.min(28, b.h * 0.56), '#fff', { lw: 5, sh: 0 });
+  g.globalAlpha = 1;
+}
+// metni en fazla 2 satıra böl
+function wrap2(t, maxW) {
+  if (g.measureText(t).width <= maxW) return [t];
+  const w = t.split(' ');
+  let best = [t], bd = 1e9;
+  for (let i = 1; i < w.length; i++) {
+    const a = w.slice(0, i).join(' '), b = w.slice(i).join(' ');
+    const d = Math.max(g.measureText(a).width, g.measureText(b).width);
+    if (d < bd) { bd = d; best = [a, b]; }
+  }
+  return best;
+}
+// konuşma balonu: (x, y) ağız/baş üstü; kuyruk oraya iner. Kenar 3 px; kuyruk birleşiminde çizgi yok.
+function bubble(x, y, text, bg = '#fff', avoid = null) {
+  const fs = 17; g.font = comicFont(fs);
+  const lines = wrap2(text, 170), lh = fs * 1.05;
+  const tw = Math.max(...lines.map(l => g.measureText(l).width));
+  const w = tw + 20, h = lines.length * lh + 12, tail = 14;
+  let bx = Math.max(8, Math.min(W - w - 8, x - w * 0.35)), by = y - tail - h;
+  if (avoid && by < avoid.y1 && by + h > avoid.y0 && bx < avoid.x1 && bx + w > avoid.x0) by = avoid.y0 - h - 6;
+  by = Math.max(8, by);
+  const tx = Math.max(bx + 12, Math.min(bx + w - 12, x));
+  const r = Math.min(h / 2, 14);
+  const body = () => { g.beginPath(); g.roundRect ? g.roundRect(bx, by, w, h, r) : g.rect(bx, by, w, h); };
+  const tl = () => { g.beginPath(); g.moveTo(tx - 7, by + h - 2); g.lineTo(x, Math.max(y, by + h + 6)); g.lineTo(tx + 7, by + h - 2); g.closePath(); };
+  g.lineJoin = 'round'; g.strokeStyle = INKC; g.lineWidth = 6;   // önce çift kalın kenar, sonra dolgular iç yarısını örter → 3 px
+  tl(); g.stroke(); body(); g.stroke();
+  g.fillStyle = bg; body(); g.fill(); tl(); g.fill();
+  g.fillStyle = INKC; g.textAlign = 'center'; g.textBaseline = 'middle';
+  lines.forEach((l, i) => g.fillText(l, bx + w / 2, by + 6 + lh * (i + 0.5) + fs * 0.05));
+  return { x0: bx, y0: by, x1: bx + w, y1: by + h };
+}
+// bağırma balonu: 14 dikenli, diken derinliği %18; (x, y) baş üstü, kutu 'front' yönde
+function shout(text, x, y, dir, head) {
+  const fs = 22; g.font = comicFont(fs);
+  const t = text.toLocaleUpperCase('tr-TR'), tw = g.measureText(t).width;
+  const rx = tw / 2 + 26, ry = fs * 0.5 + 24;
+  let cx = x + dir * (rx * 0.55), cy = y - ry - 18;
+  cx = Math.max(rx + 12, Math.min(W - rx - 12, cx)); cy = Math.max(ry + 12, cy);
+  if (head && cy + ry > head.y0 && cy - ry < head.y1 && cx + rx > head.x0 && cx - rx < head.x1) cy = Math.max(ry + 12, head.y0 - ry - 10);
+  const tip = { x, y: Math.max(y - 4, cy + ry + 6) };
+  const pts = [];
+  for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2, k = i % 2 ? 0.82 : 1; pts.push([cx + Math.cos(a) * rx * k * 1.08, cy + Math.sin(a) * ry * k * 1.12]); }
+  const body = () => { g.beginPath(); pts.forEach(([px, py], i) => i ? g.lineTo(px, py) : g.moveTo(px, py)); g.closePath(); };
+  const ba = Math.atan2(tip.y - cy, tip.x - cx), bl = { x: cx + Math.cos(ba - 0.25) * rx * 0.7, y: cy + Math.sin(ba - 0.25) * ry * 0.7 }, br = { x: cx + Math.cos(ba + 0.25) * rx * 0.7, y: cy + Math.sin(ba + 0.25) * ry * 0.7 };
+  const tl = () => { g.beginPath(); g.moveTo(bl.x, bl.y); g.lineTo(tip.x, tip.y); g.lineTo(br.x, br.y); g.closePath(); };
+  g.lineJoin = 'miter'; g.strokeStyle = INKC; g.lineWidth = 6;
+  tl(); g.stroke(); body(); g.stroke();
+  g.fillStyle = PAPER; body(); g.fill(); tl(); g.fill();
+  g.fillStyle = INKC; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, cx, cy + fs * 0.06);
+  return { x0: cx - rx * 1.08, y0: cy - ry * 1.12, x1: cx + rx * 1.08, y1: cy + ry * 1.12 };
+}
+const overlap = (a, b) => a && b && a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+// patlama yıldızı içinde efekt yazısı (ÇAT!, VIIIZ!, ...): 0.98 sn; baş ve balonla kesişmez
+function sfxBox(f, head, avoid) {
+  const r = W * 0.15, rx = r * 1.3, ry = r;
+  let cx = head.x0 - rx - 6, cy = Math.min(H * 0.45 - ry, head.y0 - ry);
+  cx = Math.max(12 + rx, Math.min(W - 12 - rx, cx)); cy = Math.max(12 + ry, cy);
+  let box = { x0: cx - rx, y0: cy - ry, x1: cx + rx, y1: cy + ry };
+  for (let k = 0; k < 2; k++) for (const a of [head, avoid]) if (overlap(box, a)) { cy = Math.max(12 + ry, a.y0 - ry - 8); box = { x0: cx - rx, y0: cy - ry, x1: cx + rx, y1: cy + ry }; }
+  if (overlap(box, head) || overlap(box, avoid)) {   // üstte yer yoksa öbür yana
+    cx = Math.max(12 + rx, Math.min(W - 12 - rx, (avoid ? Math.max(head.x1, avoid.x1) : head.x1) + rx + 6));
+    box = { x0: cx - rx, y0: cy - ry, x1: cx + rx, y1: cy + ry };
+  }
+  return { cx, cy, r };
+}
+function drawSfx(f, pos) {
+  const t = f.t;
+  if (t > 0.98) return;
+  const s = t < 0.1 ? 1.15 * t / 0.1 : t < 0.18 ? 1.15 - 0.15 * (t - 0.1) / 0.08 : 1;
+  const a = t < 0.78 ? 1 : Math.max(0, 1 - (t - 0.78) / 0.2);
+  const r = pos.r * s;
+  if (r < 1) return;
+  g.save(); g.globalAlpha = a; g.translate(pos.cx, pos.cy); g.rotate(f.rot || 0);
   g.beginPath();
-  for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2, rr = r * (i % 2 ? 0.62 : 1) * (1 + 0.12 * Math.sin(i * 7.3)); g.lineTo(Math.cos(a) * rr * 1.35, Math.sin(a) * rr); }
-  g.closePath(); g.fillStyle = '#ffd93b'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#141014'; g.stroke();
-  g.font = `italic 900 ${Math.round(r * 0.62)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.lineWidth = r * 0.12; g.lineJoin = 'round'; g.strokeStyle = '#141014'; g.strokeText(f.text, 0, 2);
-  g.fillStyle = '#e63946'; g.fillText(f.text, 0, 2);
+  for (let i = 0; i < 24; i++) { const an = i / 24 * Math.PI * 2, rr = r * (i % 2 ? 0.66 : 1); g.lineTo(Math.cos(an) * rr * 1.3, Math.sin(an) * rr); }
+  g.closePath(); g.fillStyle = YEL; g.fill(); g.lineWidth = 4; g.lineJoin = 'miter'; g.strokeStyle = INKC; g.stroke();
+  let fs = r * 0.62; g.font = comicFont(fs);
+  const mw = r * 1.75; const tw = g.measureText(f.text).width; if (tw > mw) fs *= mw / tw;
+  comic(f.text, 0, 0, fs, RED, { lw: fs * 0.12 * 2, sh: 0 });
+  g.restore(); g.globalAlpha = 1;
+}
+// bacak uzatırken hız çizgileri (%60 üstü; %85 üstü kırmızı ve titrek = split uyarısı)
+function speedLines(pose) {
+  const k = S.reach / RMAX;
+  if (!S.holding || k < 0.6) return;
+  const [fx, fy] = R3.project(pose.ankB.x, pose.ankB.y, 0);
+  const red = k > 0.85, n = red ? 5 : 3, len = 18 + 22 * Math.min(1, (k - 0.6) / 0.4);
+  g.save(); g.lineCap = 'round'; g.lineWidth = 2;
+  g.strokeStyle = red ? RED : INKC; g.globalAlpha = red ? 1 : 0.7;
+  for (let i = 0; i < n; i++) {
+    const jx = red ? (Math.random() - 0.5) * 3 : 0, jy = red ? (Math.random() - 0.5) * 3 : 0;
+    const y = fy + (i - (n - 1) / 2) * 7 + jy, x1 = fx - 16 - (i % 2) * 6 + jx;
+    g.beginPath(); g.moveTo(x1 - len, y); g.lineTo(x1, y); g.stroke();
+  }
   g.restore();
+}
+// düşüşün ilk 250 ms'inde amcanın çevresinde ışınsal çizgiler
+function fallLines(pose) {
+  if (S.mode !== 'fall' || S.fallT > 0.25) return;
+  const p = S.fallT / 0.25;
+  const [cx, cy] = R3.project((pose.hip.x + pose.neck.x) / 2, (pose.hip.y + pose.neck.y) / 2, 0);
+  g.save(); g.lineWidth = 2; g.strokeStyle = INKC; g.lineCap = 'round'; g.globalAlpha = 1 - p;
+  for (let k = 0; k < 10; k++) {
+    const a = k / 10 * Math.PI * 2 + 0.31, r0 = 60 + p * 26, r1 = r0 + 30;
+    g.beginPath(); g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.stroke();
+  }
+  g.restore();
+}
+const MUTE_BTN = () => ({ x: W - 56, y: 12, w: 44, h: 44 });
+function drawMute() {
+  const m = MUTE_BTN(), cx = m.x + m.w / 2, cy = m.y + m.h / 2;
+  g.beginPath(); g.arc(cx, cy, 19, 0, Math.PI * 2); g.fillStyle = PAPER; g.fill(); g.lineWidth = 3; g.strokeStyle = INKC; g.stroke();
+  // hoparlör
+  g.fillStyle = INKC; g.beginPath();
+  g.moveTo(cx - 10, cy - 4); g.lineTo(cx - 5, cy - 4); g.lineTo(cx + 1, cy - 10); g.lineTo(cx + 1, cy + 10); g.lineTo(cx - 5, cy + 4); g.lineTo(cx - 10, cy + 4); g.closePath(); g.fill();
+  g.lineWidth = 2.5; g.lineCap = 'round';
+  if (muted) { g.strokeStyle = RED; g.beginPath(); g.moveTo(cx + 4, cy - 5); g.lineTo(cx + 11, cy + 5); g.moveTo(cx + 11, cy - 5); g.lineTo(cx + 4, cy + 5); g.stroke(); }
+  else { g.strokeStyle = INKC; g.beginPath(); g.arc(cx + 2, cy, 5, -0.9, 0.9); g.stroke(); g.beginPath(); g.arc(cx + 2, cy, 9.5, -0.9, 0.9); g.stroke(); }
+  g.lineCap = 'butt';
 }
 function drawHud() {
   if (S.mode === 'play' || S.mode === 'fall') {
-    txt(Math.floor(front()) + ' m', W / 2, 46, 40);
-    txt('En iyi: ' + Math.floor(S.best) + ' m', W / 2, 82, 15, '#fff', 700);
+    comic(Math.floor(front()) + ' m', W / 2, 56, 44, '#fff', { lw: 7 });
+    if (S.best > 0) narr('REKOR ' + Math.floor(S.best) + ' m', W / 2, 96, 14);
   }
-  const m = MUTE_BTN();
-  g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.arc(m.x + m.w / 2, m.y + m.h / 2, m.w / 2, 0, 7); g.fill();
-  g.font = `22px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
-  g.fillText(muted ? '🔇' : '🔊', m.x + m.w / 2, m.y + m.h / 2 + 1);
+  drawMute();
   for (const p of S.popups) {
     g.globalAlpha = Math.max(0, 1 - p.t / 1.4);
-    txt(p.text, W / 2, H * 0.24 - p.t * 30, 46, '#ffd166');
+    comic(p.text, W / 2, H * 0.24 - p.t * 30, 46, YEL, { lw: 7 });
     g.globalAlpha = 1;
   }
-  if (S.mode === 'play' && S.steps < 3 && !S.paused) {
-    const a = 0.75 + 0.25 * Math.sin(S.time * 5);
-    g.globalAlpha = a;
-    txt(S.holding ? 'Bırak → adım at!' : 'Basılı tut → bacağını uzat', W / 2, H * 0.86, 20, '#fff', 800);
-    g.globalAlpha = 1;
-  }
+  if (S.mode === 'play' && S.steps < 3 && !S.paused) narr(S.holding ? 'Bırak → adım at!' : 'Basılı tut → bacağını uzat', W / 2, H * 0.91, 17, false);
   if (S.paused) {
-    g.fillStyle = 'rgba(20,20,30,0.55)'; g.fillRect(0, 0, W, H);
-    txt('Duraklatıldı', W / 2, H * 0.42, 36);
-    txt('Devam etmek için dokun', W / 2, H * 0.5, 18, '#fff', 700);
+    g.fillStyle = 'rgba(20,16,20,0.45)'; g.fillRect(0, 0, W, H);
+    const w = Math.min(W - 60, 300);
+    panel((W - w) / 2, H * 0.38, w, 120, PAPER, 4, 6);
+    comic('DURAKLATILDI', W / 2, H * 0.38 + 46, 36, YEL, { lw: 6 });
+    txt('Devam etmek için dokun', W / 2, H * 0.38 + 92, 17);
   }
 }
 function drawMenu() {
-  g.fillStyle = 'rgba(20,25,40,0.35)'; g.fillRect(0, 0, W, H);
-  const cw = Math.min(W - 40, 360), cx = (W - cw) / 2;
-  txt('TERLİKLİ', W / 2, H * 0.13, Math.min(58, W * 0.15), '#ffd166');
-  txt('AMCA', W / 2, H * 0.13 + Math.min(58, W * 0.15), Math.min(58, W * 0.15), '#ffd166');
-  txt('Pazara yürüyoruz!', W / 2, H * 0.13 + Math.min(58, W * 0.15) * 1.75, 18, '#fff', 800);
-  const y0 = H * 0.76, ch = H * 0.2;
-  card(cx, y0 - ch / 2 - 10, cw, ch + 20);
-  const lines = ['👆  Basılı tut: bacak uzar', '✋  Bırak: adım at', 'Çatlağa, muza, suya ve', 'kediye basma!'];
-  lines.forEach((l, i) => txt(l, W / 2, y0 - ch / 2 + 14 + i * (ch / 4.2), Math.min(19, W * 0.048), i < 2 ? '#2b2f3a' : '#9b2c2c', 800, 'center', false));
-  const a = 0.6 + 0.4 * Math.sin(S.time * 4);
-  g.globalAlpha = a; txt('Başlamak için dokun', W / 2, H * 0.94, 20, '#fff', 800); g.globalAlpha = 1;
-  if (S.best > 0) txt('En iyi: ' + Math.floor(S.best) + ' m', W / 2, H * 0.48, 16, '#fff', 700);
-  const b = STIL_BTN();
-  g.fillStyle = 'rgba(255,250,240,0.95)'; g.strokeStyle = '#2b2f3a'; g.lineWidth = 3;
-  g.beginPath(); g.roundRect ? g.roundRect(b.x, b.y, b.w, b.h, 21) : g.rect(b.x, b.y, b.w, b.h); g.fill(); g.stroke();
-  txt('🎨 ' + STIL_AD[stil], b.x + b.w / 2, b.y + b.h / 2 + 1, 17, '#2b2f3a', 800, 'center', false);
+  const fs = Math.min(64, W * 0.16);
+  g.save(); g.translate(W / 2, H * 0.14); g.rotate(-4 * Math.PI / 180);
+  for (const [t, y] of [['TERLİKLİ', -fs * 0.48], ['AMCA', fs * 0.5]]) comic(t, 0, y, fs, RED, { lw: 9, sh: 5, shadow: YEL });
+  g.restore();
+  narr('Pazara yürüyoruz!', W / 2, H * 0.14 + fs * 1.42, 17);
+  if (S.best > 0) narr('REKOR ' + Math.floor(S.best) + ' m', W / 2, H * 0.14 + fs * 1.42 + 38, 14);
+  // talimat: anlatı kutusu, amcanın ayaklarının altında
+  const bw = Math.min(W - 32, 360), bh = 62, by = H * 0.835;
+  panel((W - bw) / 2, by, bw, bh, NARR, 2, 3);
+  const fz = Math.min(16, W * 0.042);
+  txt('Basılı tut: bacak uzar · Bırak: adım at', W / 2, by + 20, fz);
+  txt('Çatlağa, muza, suya ve kediye basma!', W / 2, by + 44, fz, '#b3202c');
+  const pulse = 1 + 0.04 * Math.sin(S.time * 4), bW = 190 * pulse, bH = 46 * pulse;
+  button({ x: W / 2 - bW / 2, y: H * 0.935 - bH / 2, w: bW, h: bH }, 'DOKUN, BAŞLA!', GREEN, false);
 }
+let overPress = false;
+const OVER_BTN = (cx, by, cw) => ({ x: cx + 30, y: by, w: cw - 60, h: 50 });
 function drawOver() {
   const k = Math.min(1, S.overT / 0.35);
-  g.fillStyle = `rgba(20,25,40,${0.45 * k})`; g.fillRect(0, 0, W, H);
-  const cw = Math.min(W - 40, 340), ch = S.witness ? 285 : 250, cx = (W - cw) / 2, cy = H * 0.24 + (1 - k) * 40;
+  g.fillStyle = `rgba(20,16,20,${0.35 * k})`; g.fillRect(0, 0, W, H);
+  const cw = Math.min(W - 48, 330), ch = S.witness ? 300 : 272, cx = (W - cw) / 2, cy = H * 0.17 + (1 - k) * 40;
   g.globalAlpha = k;
-  card(cx, cy, cw, ch);
-  txt(LINES[S.reason] || 'Düştün!', W / 2, cy + 40, 30, '#e63946', 900, 'center', false);
-  txt(TIPS[S.reason] || '', W / 2, cy + 76, 16, '#555', 700, 'center', false);
-  txt(Math.floor(front()) + ' m', W / 2, cy + 130, 54, '#2b2f3a', 900, 'center', false);
-  txt(S.newBest ? '🏆 Yeni rekor!' : 'En iyi: ' + Math.floor(S.best) + ' m', W / 2, cy + 185, 20, S.newBest ? '#e09f00' : '#555', 800, 'center', false);
-  if (S.witness) txt('👀 ' + S.witness + ' seni gördü!', W / 2, cy + 225, 16, '#9b2c2c', 800, 'center', false);
-  if (S.overT > 0.6) {
-    const a = 0.6 + 0.4 * Math.sin(S.time * 4);
-    g.globalAlpha = k * a; txt('Tekrar için dokun', W / 2, cy + ch + 40, 22, '#fff', 800);
-  }
+  g.save(); g.translate(W / 2, cy + ch / 2); g.rotate(1.5 * Math.PI / 180); g.translate(-W / 2, -(cy + ch / 2));
+  panel(cx, cy, cw, ch, PAPER, 4, 6);
+  // üstte anlatı kutusu: ne oldu
+  g.font = bodyFont(15); const tip = TIPS[S.reason] || '', tw = g.measureText(tip).width + 20;
+  panel(cx - 8, cy - 14, tw, 30, NARR, 2, 2); txt(tip, cx - 8 + tw / 2, cy + 1, 15);
+  comic(LINES[S.reason] || 'Düştün!', W / 2, cy + 56, 30, RED, { lw: 5, sh: 2 });
+  comic(Math.floor(front()) + ' m', W / 2, cy + 120, 52, YEL, { lw: 8, sh: 4 });
+  if (S.newBest) comic('YENİ REKOR!', W / 2, cy + 172, 24, RED, { lw: 4, sh: 2 });
+  else txt('Rekor: ' + Math.floor(S.best) + ' m', W / 2, cy + 172, 17, '#555');
+  if (S.witness) txt(S.witness + ' seni gördü!', W / 2, cy + 204, 15, '#9b2c2c');
+  button(OVER_BTN(cx, cy + ch - 72, cw), 'TEKRAR OYNA', GREEN, overPress, S.overT > 0.6);
+  g.restore();
   g.globalAlpha = 1;
 }
 
 function zzz(x, y) {
-  g.font = `900 ${Math.round(SC * 0.16)}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.font = comicFont(SC * 0.2); g.textAlign = 'left'; g.textBaseline = 'middle';
   for (let k = 0; k < 2; k++) {
     const zt = (S.time * 0.6 + k * 0.5) % 1;
-    g.globalAlpha = 1 - zt; g.lineWidth = 3; g.strokeStyle = '#fff'; g.fillStyle = '#3c3c64';
+    g.globalAlpha = 1 - zt; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = INKC; g.fillStyle = '#fff';
     const zx = x + SC * 0.1 + zt * SC * 0.15, zy = y - zt * SC * 0.35;
-    g.strokeText('z', zx, zy); g.fillText('z', zx, zy);
+    g.strokeText('Z', zx, zy); g.fillText('Z', zx, zy);
   }
   g.globalAlpha = 1;
 }
 function drawConfetti() {
   for (const p of S.particles) {
     if (!p.screen) continue;
-    g.globalAlpha = Math.min(1, p.life * 2); g.fillStyle = p.color;
-    g.save(); g.translate(p.x * W, p.y * H); g.rotate(p.rot); g.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); g.restore();
+    g.globalAlpha = Math.min(1, p.life * 2); g.fillStyle = p.color; g.strokeStyle = INKC; g.lineWidth = 1.5;
+    g.save(); g.translate(p.x * W, p.y * H); g.rotate(p.rot); g.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); g.strokeRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); g.restore();
   }
   g.globalAlpha = 1;
+}
+function drawNoGl() {
+  g.fillStyle = '#cfeefa'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#dcd3c2'; g.fillRect(0, H * 0.72, W, H * 0.28);
+  g.strokeStyle = INKC; g.lineWidth = 3; g.beginPath(); g.moveTo(0, H * 0.72); g.lineTo(W, H * 0.72); g.stroke();
+  const w = Math.min(W - 48, 320);
+  panel((W - w) / 2, H * 0.34, w, 130, PAPER, 4, 6);
+  comic('EYVAH!', W / 2, H * 0.34 + 36, 34, RED, { lw: 6 });
+  txt('3D görüntü açılamadı', W / 2, H * 0.34 + 76, 18);
+  g.font = bodyFont(12); g.fillStyle = '#5a3b1f'; g.fillText((glError || '').slice(0, 48), W / 2, H * 0.34 + 104);
 }
 let lastPose = null;
 function render(dt) {
@@ -792,24 +934,26 @@ function render(dt) {
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
   g.clearRect(0, 0, W, H);
   if (R3) {
+    // amcanın baş kutusu (ekranda): balon ve efekt yazısı bunu kapatmaz
+    const [ha, hb] = R3.project(pose.head.x - 0.3, pose.head.y + 0.3, 0), [hc, hd] = R3.project(pose.head.x + 0.3, pose.head.y - 0.3, 0);
+    const head = { x0: Math.min(ha, hc), y0: Math.min(hb, hd), x1: Math.max(ha, hc), y1: Math.max(hb, hd) };
+    if (S.mode === 'play') speedLines(pose);
+    fallLines(pose);
     for (const h of S.hazards) {
       if (h.type !== 'cat' || Math.abs(h.x - S.camX) > 7) continue;
       const t = h.hitT;
       const [x, y] = R3.project(h.x + h.w / 2 + (h.hit ? t * 3.5 : 0) + 0.3, 0.55 + (h.hit ? Math.max(0, 3 * t - 4.9 * t * t) : 0), 0);
-      if (h.hit) bubble(x, y - SC * 0.2, 'MİYAV!', '#fff4e0'); else zzz(x, y);
+      if (h.hit) bubble(x, y - SC * 0.1, 'MİYAV!', '#fff4e0', head); else zzz(x, y);
     }
     for (const sh of S.shops) {
       if (!sh.said || Math.abs(keeperX(sh) - S.camX) > 7) continue;
       const [x, y] = R3.project(keeperX(sh), (sh.type === 'kahve' || sh.type === 'bakkal') ? 1.8 : 2.1, R3.keeperZ);
-      bubble(x, y, sh.said, '#fffbe8');
+      bubble(x, y, sh.said, '#ffffff', head);
     }
-    if (stil !== 'hamur' && S.sfx && S.mode !== 'menu') { const [x, y] = R3.project(S.sfx.x + 1.0, S.sfx.y + 1.1, 0.3); drawSfx(x, y, S.sfx); }
-    if (S.mode === 'fall' && S.reason) { const [x, y] = R3.project(pose.head.x, pose.head.y + 0.45, 0); bubble(x, y, LINES[S.reason]); }
-  } else {
-    g.fillStyle = '#f3d9b1'; g.fillRect(0, 0, W, H);
-    txt('3D görüntü açılamadı', W / 2, H * 0.4, 22, '#5a3b1f', 800, 'center', false);
-    txt(glError || '', W / 2, H * 0.45, 13, '#5a3b1f', 600, 'center', false);
-  }
+    let shoutBox = null;
+    if (S.mode === 'fall' && S.reason) { const [x, y] = R3.project(pose.head.x, pose.head.y + 0.3, 0); shoutBox = shout(LINES[S.reason], x, y, 1, head); }
+    if (S.sfx && S.mode !== 'menu') drawSfx(S.sfx, sfxBox(S.sfx, head, shoutBox));
+  } else drawNoGl();
   drawConfetti();
   if (S.mode === 'menu') drawMenu();
   drawHud();
@@ -845,11 +989,6 @@ function inBtn(e, m) {
 function onDown(e) {
   if (e.cancelable) e.preventDefault();
   if (activeId !== null) return;              // ikinci parmak yok sayılır
-  if (S.mode === 'menu' && e.clientX !== undefined && inBtn(e, STIL_BTN())) {
-    try { localStorage.setItem(STIL_KEY, STILLER[(STILLER.indexOf(stil) + 1) % STILLER.length]); } catch (er) {}
-    location.reload();
-    return;
-  }
   if (e.clientX !== undefined && inMute(e)) {
     muted = !muted; try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch (er) {}
     return;
@@ -858,12 +997,13 @@ function onDown(e) {
   Sound.unlock();
   if (S.paused) { S.paused = false; activeId = null; return; }
   if (S.mode === 'menu') { reset((Math.random() * 1e9) >>> 0); activeId = null; return; }
-  if (S.mode === 'over') { if (S.overT > 0.6) reset((Math.random() * 1e9) >>> 0); activeId = null; return; }
+  if (S.mode === 'over') { if (S.overT > 0.6) overPress = true; else activeId = null; return; }   // bırakınca yeniden başlar (düğme basılı görünür)
   press();
 }
 function onUp(e) {
   if (e.pointerId !== activeId) return;
   activeId = null;
+  if (overPress) { overPress = false; if (S.mode === 'over') reset((Math.random() * 1e9) >>> 0); return; }
   release();
 }
 cv.addEventListener('pointerdown', onDown);
@@ -884,6 +1024,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     activeId = null;
     if (S.mode === 'play') { S.paused = true; cancelHold(); }
+    overPress = false;
   }
 });
 window.addEventListener('blur', () => { if (S.mode === 'play' && S.holding) { activeId = null; S.paused = true; cancelHold(); } });
@@ -894,7 +1035,11 @@ window.__game = {
   manual: (on, smooth) => { S.manual = !!on; S.snap = !!on && !smooth; },
   draw: dt => render(dt),
   legs3d: () => R3 && R3.legs ? R3.legs() : null,
-  stil: () => stil,
+  stil: () => 'ink',
+  fonts: () => ({ ok: fontOk, check: !!(document.fonts && document.fonts.check('40px Bangers', 'ŞĞİÇÖÜşğıçöü')), faces: document.fonts ? [...document.fonts].filter(f => f.family.replace(/["']/g, '') === 'Bangers').map(f => f.status) : [] }),
+  ink: () => !!(R3 && R3.inkOn()),
+  setLow: () => R3 && R3.setLow(),
+  sfx: () => S.sfx && { text: S.sfx.text, t: S.sfx.t },
   proj: (x, y, z) => R3 ? R3.project(x, y, z) : null,
   tick: sec => { const n = Math.round(sec / DT); for (let i = 0; i < n; i++) { step(DT); if (lastPose) stepBag(lastPose.handF, DT); } },
   press, release,

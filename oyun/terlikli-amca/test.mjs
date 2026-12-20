@@ -259,7 +259,7 @@ await test('dükkân önünde düşünce esnaf tepki verir ve bitiş ekranında 
   assert(s.witness && s.witness.length > 3, 'tanık adı olmalı: ' + s.witness);
 });
 
-await test('3D hamur sahnesi açılır ve hatasız çizer', async page => {
+await test('3D çizgi roman sahnesi açılır ve hatasız çizer', async page => {
   await page.waitForTimeout(1500);
   let r = await G(page, 'g.gl()');
   assert(r.ok, '3D açılmadı: ' + r.error);
@@ -301,30 +301,53 @@ await test('kaldırım taşları 15 m sonra da çizilir', async page => {
   assert(tile >= 3, 'kaldırım taşı görünmüyor (' + tile + '/5 nokta taş renginde)');
 });
 
-await test('çizgi roman stili seçilince açılır, çizer ve menüden geri değişir', async page => {
-  assert(await G(page, 'g.stil()') === 'hamur', 'varsayılan stil hamur olmalı');
-  await page.touchscreen.tap(60, 35);   // menüdeki stil düğmesi → sayfa yeniden yüklenir
-  await page.waitForFunction(() => window.__game && window.__game.stil() === 'ink', null, { timeout: 8000 });
-  await G(page, 'g.manual(true)'); await G(page, 'g.reset(5)');
-  await G(page, 'g.draw(1/60)');
+await test('oyun çizgi roman stiliyle açılır, düşüşte çizer, font yüklenir', async page => {
+  // eski stil seçimi kayıtlı olsa bile tek stil: çizgi roman
+  await page.evaluate(() => localStorage.setItem('terlikliAmca.stil', 'hamur'));
+  await page.reload();
+  await page.waitForFunction(() => !!window.__game, null, { timeout: 5000 });
+  assert(await G(page, 'g.stil()') === 'ink', 'stil ink olmalı');
+  assert(await page.evaluate(() => localStorage.getItem('terlikliAmca.stil')) === null, 'eski stil anahtarı silinmeli');
   const gl = await G(page, 'g.gl()');
   assert(gl.ok, '3D açılmadı: ' + gl.error);
-  await G(page, 'g.press()'); await G(page, 'g.tick(1.2)');   // split → efekt yazısı
+  assert(await G(page, 'g.ink()'), 'mürekkep son işlemi (kontur) açık olmalı');
+  // Bangers yerelden yüklenir, Türkçe harfler dahil
+  await page.waitForFunction(() => window.__game.fonts().ok, null, { timeout: 8000 });
+  const f = await G(page, 'g.fonts()');
+  assert(f.check && f.faces.length >= 2 && f.faces.every(x => x === 'loaded'), 'Bangers yüklenmedi: ' + JSON.stringify(f));
+  // menüde sol üstte artık stil düğmesi yok: dokunuş oyunu başlatır
+  await page.touchscreen.tap(60, 35);
+  assert((await G(page, 'g.state()')).mode === 'play', 'sol üst dokunuş oyunu başlatmalı');
+  await G(page, 'g.manual(true)'); await G(page, 'g.reset(5)');
+  await G(page, 'g.tick(0.2)'); await G(page, 'g.draw(1/60)');
+  // amcanın çevresinde koyu kontur pikselleri olmalı
+  const hip = (await G(page, 'g.pose()')).hip;
+  const [hx, hy] = await G(page, 'g.proj(a[0], a[1], 0)', hip.x, hip.y);
+  const png = await page.screenshot();
+  const dark = await page.evaluate(async ([b64, hx, hy]) => {
+    const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+    const d = x.getImageData(Math.max(0, Math.round(hx - 70)), Math.max(0, Math.round(hy - 120)), 140, 220).data;
+    let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 40 && d[i + 1] < 40 && d[i + 2] < 40) n++;
+    return n;
+  }, [png.toString('base64'), hx, hy]);
+  assert(dark > 300, 'amcanın konturu görünmüyor (' + dark + ' koyu piksel)');
+  // split → düşüş: efekt yazısı + bağırma balonu çizilir
+  await G(page, 'g.press()'); await G(page, 'g.tick(1.2)');
   await G(page, 'g.draw(1/60)');
   assert((await G(page, 'g.state()')).mode === 'fall', 'düşmeliydi');
+  const sfx = await G(page, 'g.sfx()');
+  assert(sfx && sfx.text === 'CIRRT!', 'efekt yazısı olmalı: ' + JSON.stringify(sfx));
   assert((await G(page, 'g.gl()')).ok, 'düşüşte çizim hatası');
-});
-
-await test('piksel stili: iki dokunuşla seçilir ve hatasız çizer', async page => {
-  await page.touchscreen.tap(60, 35);
-  await page.waitForFunction(() => window.__game && window.__game.stil() === 'ink', null, { timeout: 8000 });
-  await page.touchscreen.tap(60, 35);
-  await page.waitForFunction(() => window.__game && window.__game.stil() === 'piksel', null, { timeout: 8000 });
-  await G(page, 'g.manual(true)'); await G(page, 'g.reset(5)');
-  await G(page, 'g.draw(1/60)');
-  assert((await G(page, 'g.gl()')).ok, '3D açılmadı');
-  await page.touchscreen.tap(60, 35);   // oyun sırasında stil düğmesi yok: dokunuş adım sayılır, stil değişmez
-  assert(await G(page, 'g.stil()') === 'piksel', 'oyun sırasında stil değişmemeli');
+  // düşük kalite: kontur kalır
+  await G(page, 'g.setLow()'); await G(page, 'g.tick(2)'); await G(page, 'g.draw(1/60)');
+  assert((await G(page, 'g.state()')).mode === 'over', 'over olmalı');
+  assert((await G(page, 'g.gl()')).ok && await G(page, 'g.ink()'), 'düşük kalitede kontur kapanmamalı');
+  // oyun sonu paneli: dokunup bırakınca yeni oyun
+  await G(page, 'g.tick(1)'); await G(page, 'g.draw(1/60)');
+  await page.touchscreen.tap(195, 420);
+  assert((await G(page, 'g.state()')).mode === 'play', 'oyun sonunda dokununca yeni oyun başlamalı');
 });
 
 console.log(results.join('\n'));
