@@ -248,7 +248,7 @@ function poseNow() {
   if (S.holding) tx = f - 0.04 + Math.min(0.32, S.reach * 0.24);
   else if (S.landing) tx = (f + S.landing.x) / 2 - 0.05;
   else tx = (b + f) / 2;
-  const sm = Math.min(1, (S.manual ? 1 : 0.18));
+  const sm = Math.min(1, (S.snap ? 1 : 0.18));
   S.pelvis.x += (tx - S.pelvis.x) * sm;
   // pelvis yüksekliği: yerdeki ayaklara ulaşabilmeli
   const reachY = (ax) => ANK + Math.sqrt(Math.max(0.05, (0.985 * LEG) ** 2 - (S.pelvis.x - ax) ** 2));
@@ -256,7 +256,17 @@ function poseNow() {
   if (!S.holding && !S.landing) hy = Math.min(hy, reachY(b));
   if (S.landing && S.landing.t > LAND_T * 0.6) hy = Math.min(hy, reachY(S.landing.x) + 0.04);
   hy += Math.sin(t * 2.4) * 0.006;
-  S.pelvis.y += (hy - S.pelvis.y) * (S.manual ? 1 : 0.3);
+  S.pelvis.y += (hy - S.pelvis.y) * (S.snap ? 1 : 0.3);
+  // kesin kısıt: yere basan ayaklar kalçadan erişilebilir olmalı, yoksa IK ayağı kaydırır
+  const dmax = LEG - 2e-3;
+  const keep = ax => {
+    let dx = S.pelvis.x - ax;
+    if (Math.abs(dx) > dmax * 0.97) { dx = Math.sign(dx) * dmax * 0.97; S.pelvis.x = ax + dx; }
+    S.pelvis.y = Math.min(S.pelvis.y, ANK + Math.sqrt(dmax * dmax - dx * dx));
+  };
+  keep(f);
+  if (!S.holding && !S.landing) keep(b);
+  if (S.landing && S.landing.t > LAND_T * 0.6) keep(S.landing.x);
   const hip = { x: S.pelvis.x, y: S.pelvis.y };
 
   const legF = ik(hip, stance, THIGH, SHIN);
@@ -289,10 +299,12 @@ function poseNow() {
 }
 
 // ---------- Ragdoll (Verlet) ----------
+// 3D gövde kalınlığına göre yere değme yarıçapları (yoksa kafa/gövde zemine gömülür)
+const RAG_R = { head: 0.27, neck: 0.2, hip: 0.2, kneeF: 0.09, kneeB: 0.09, ankF: 0.09, ankB: 0.09, elbowF: 0.07, elbowB: 0.07, handF: 0.065, handB: 0.065 };
 function makeRagdoll(p, reason) {
   const names = ['hip', 'neck', 'head', 'kneeF', 'ankF', 'kneeB', 'ankB', 'elbowF', 'handF', 'elbowB', 'handB'];
   const pts = {};
-  for (const n of names) pts[n] = { x: p[n].x, y: p[n].y, px: p[n].x, py: p[n].y, r: n === 'head' ? 0.19 : 0.05 };
+  for (const n of names) pts[n] = { x: p[n].x, y: p[n].y, px: p[n].x, py: p[n].y, r: RAG_R[n] };
   const v = (n, vx, vy) => { pts[n].px = pts[n].x - vx * DT; pts[n].py = pts[n].y - vy * DT; };
   const all = (vx, vy) => names.forEach(n => v(n, vx, vy));
   let slip = 0;
@@ -615,7 +627,7 @@ function stepBag(hand, dt) {
   b.px = b.x; b.py = b.y; b.x += vx; b.y += vy - 9.8 * dt * dt;
   const dx = b.x - hand.x, dy = b.y - hand.y, d = Math.hypot(dx, dy) || 1e-6;
   b.x = hand.x + dx / d * L; b.y = hand.y + dy / d * L;
-  if (b.y < 0.1) b.y = 0.1;
+  if (b.y < 0.17) b.y = 0.17;   // file yarıçapı + payı: yere gömülmesin
 }
 
 // ---------- Ekran ----------
@@ -743,7 +755,7 @@ function drawConfetti() {
 let lastPose = null;
 function render(dt) {
   const target = S.rag ? S.rag.pts.hip.x : S.pelvis.x;
-  S.camX += (target - S.camX) * (S.manual ? 1 : 0.08);
+  S.camX += (target - S.camX) * (S.snap ? 1 : 0.08);
   const pose = (S.mode === 'fall' || S.mode === 'over') && S.rag ? ragPose(S.rag) : poseNow();
   lastPose = pose;
   const ex = expression(pose);
@@ -846,13 +858,17 @@ window.addEventListener('blur', () => { if (S.mode === 'play' && S.holding) { ac
 // ---------- Test kancası ----------
 window.__game = {
   reset: s => reset(s),
-  manual: on => { S.manual = !!on; },
-  tick: sec => { const n = Math.round(sec / DT); for (let i = 0; i < n; i++) step(DT); },
+  manual: (on, smooth) => { S.manual = !!on; S.snap = !!on && !smooth; },
+  draw: dt => render(dt),
+  legs3d: () => R3 && R3.legs ? R3.legs() : null,
+  proj: (x, y, z) => R3 ? R3.project(x, y, z) : null,
+  tick: sec => { const n = Math.round(sec / DT); for (let i = 0; i < n; i++) { step(DT); if (lastPose) stepBag(lastPose.handF, DT); } },
   press, release,
   state: () => ({ mode: S.mode, front: front(), back: back(), reach: S.reach, holding: S.holding, dist: front(),
                   best: S.best, reason: S.reason, paused: S.paused, witness: S.witness, speed: speedAt(front()) }),
   sound: Sound,
   gl: () => ({ ok: !!R3, error: glError }),
+  pose: () => lastPose && JSON.parse(JSON.stringify({ ankF: lastPose.ankF, ankB: lastPose.ankB, hip: lastPose.hip, frontIdx: S.frontIdx, feet: S.feet, holding: S.holding, landing: !!S.landing })),
   shops: () => S.shops.map(h => ({ x: h.x, w: h.w, type: h.type, state: h.state, greeted: h.greeted, said: h.said })),
   hazards: () => S.hazards.map(h => ({ x: h.x, w: h.w, type: h.type }))
 };

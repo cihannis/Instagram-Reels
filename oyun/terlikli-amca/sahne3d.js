@@ -453,8 +453,6 @@ window.Sahne3D = function (opts) {
   const SKIN = '#f1c27d', SHIRT = '#9cc3e6', VEST = '#7a5230', PANT = '#34445f', PANT_D = '#29364c';
   const faceMat = ownClay(SKIN);
   const bone = (r, len, color) => { const m = mesh(cap(r, len), color, A.root); m.userData.len = len + 2 * r; return m; };
-  A.thF = bone(0.09, 0.3, PANT); A.shF = bone(0.08, 0.32, PANT);
-  A.thB = bone(0.09, 0.3, PANT_D); A.shB = bone(0.08, 0.32, PANT_D);
   A.uaF = bone(0.07, 0.17, SHIRT); A.faF = bone(0.058, 0.17, SKIN);
   A.uaB = bone(0.07, 0.17, '#7fa6c9'); A.faB = bone(0.058, 0.17, '#d9a865');
   A.handF = mesh(sph(0.065), SKIN, A.root); A.handB = mesh(sph(0.065), '#d9a865', A.root);
@@ -465,7 +463,11 @@ window.Sahne3D = function (opts) {
     mesh(rbox(0.16, 0.06, 0.17, 0.03), dark ? '#7a4c22' : '#9b6530', g, 0.1, -0.005, 0);
     return g;
   }
-  A.ftF = slipper(false); A.ftB = slipper(true);
+  // bacaklar fiziksel olarak sabit: 0 = uzak (koyu), 1 = yakın; rol (basan/salınan) her adımda değişir
+  A.legs = [
+    { th: bone(0.09, 0.3, PANT_D), sh: bone(0.08, 0.32, PANT_D), ft: slipper(true), z: -0.11 },
+    { th: bone(0.09, 0.3, PANT), sh: bone(0.08, 0.32, PANT), ft: slipper(false), z: 0.11 }
+  ];
   // gövde
   A.torso = new T.Group(); A.root.add(A.torso);
   mesh(cap(0.2, 0.3), VEST, A.torso, -0.02, 0.3, 0);
@@ -557,13 +559,15 @@ window.Sahne3D = function (opts) {
     faceMat.color.set(SKIN).lerp(new T.Color('#e8735a'), red);
   }
   function updateAmca(p, ex, time) {
-    setBone(A.thB, p.hip, p.kneeB, -0.1); setBone(A.shB, p.kneeB, p.ankB, -0.1);
-    setBone(A.thF, p.hip, p.kneeF, 0.1); setBone(A.shF, p.kneeF, p.ankF, 0.1);
-    setBone(A.uaB, p.shoulder, p.elbowB, -0.25); setBone(A.faB, p.elbowB, p.handB, -0.25);
-    setBone(A.uaF, p.shoulder, p.elbowF, 0.25); setBone(A.faF, p.elbowF, p.handF, 0.25);
-    A.handF.position.set(p.handF.x, p.handF.y, 0.25); A.handB.position.set(p.handB.x, p.handB.y, -0.25);
-    A.ftF.position.set(p.ankF.x, p.ankF.y, 0.1); A.ftF.rotation.z = p.footAngF;
-    A.ftB.position.set(p.ankB.x, p.ankB.y, -0.1); A.ftB.rotation.z = p.footAngB;
+    A.legs.forEach((L, i) => {
+      const f = i === S.frontIdx;
+      const knee = f ? p.kneeF : p.kneeB, ank = f ? p.ankF : p.ankB;
+      setBone(L.th, p.hip, knee, L.z); setBone(L.sh, knee, ank, L.z);
+      L.ft.position.set(ank.x, ank.y, L.z); L.ft.rotation.z = f ? p.footAngF : p.footAngB;
+    });
+    setBone(A.uaB, p.shoulder, p.elbowB, -0.31); setBone(A.faB, p.elbowB, p.handB, -0.31);
+    setBone(A.uaF, p.shoulder, p.elbowF, 0.31); setBone(A.faF, p.elbowF, p.handF, 0.31);
+    A.handF.position.set(p.handF.x, p.handF.y, 0.31); A.handB.position.set(p.handB.x, p.handB.y, -0.31);
     const ta = Math.atan2(p.neck.x - p.hip.x, p.neck.y - p.hip.y);
     A.torso.position.set(p.hip.x, p.hip.y, 0); A.torso.rotation.z = -ta;
     const ha = Math.atan2(p.head.x - p.neck.x, p.head.y - p.neck.y);
@@ -584,12 +588,12 @@ window.Sahne3D = function (opts) {
     });
     // poşet (sarkaç noktası S.bag)
     const b = S.bag || { x: p.handF.x, y: p.handF.y - 0.24 };
-    A.bag.position.set(b.x, b.y - 0.04, 0.27);
-    A.bag.rotation.z = Math.atan2(b.x - p.handF.x, p.handF.y - b.y) * 0.8;
-    setBone(A.bagCord, p.handF, { x: b.x, y: b.y + 0.08 }, 0.26);
-    A.tespih.position.set(p.handB.x + Math.sin(time * 3) * 0.02, p.handB.y - 0.1, -0.27);
+    A.bag.position.set(b.x, b.y - 0.04, 0.42);   // bacağın (z 0.11) önünde dursun
+    A.bag.rotation.z = Math.max(-1, Math.min(1, Math.atan2(b.x - p.handF.x, p.handF.y - b.y) * 0.8));   // pırasa yere batmasın
+    setBone(A.bagCord, p.handF, { x: b.x, y: b.y + 0.08 }, 0.37);
+    A.tespih.position.set(p.handB.x + Math.sin(time * 3) * 0.02, p.handB.y - 0.1, -0.33);
     A.tespih.rotation.set(0, 0, Math.sin(time * 3) * 0.3);
-    A.tassel.position.set(p.handB.x + Math.sin(time * 3) * 0.04, p.handB.y - 0.21, -0.27);
+    A.tassel.position.set(p.handB.x + Math.sin(time * 3) * 0.04, p.handB.y - 0.21, -0.33);
   }
 
   // ---------- Parçacıklar (sıçrama, toz) ----------
@@ -648,6 +652,7 @@ window.Sahne3D = function (opts) {
     pv.set(x, y, z).project(camera);
     return [(pv.x + 1) / 2 * W, (1 - pv.y) / 2 * H];
   }
-  return { render, project, resize, isLow: () => low };
+  const legs = () => A.legs.map(L => L.ft).map(m => ({ x: m.position.x, y: m.position.y, z: m.position.z }));
+  return { render, project, resize, isLow: () => low, legs };
 };
 })();

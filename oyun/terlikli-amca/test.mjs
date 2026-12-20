@@ -12,6 +12,7 @@ const FOOT = 0.12;
 let failed = 0;
 const results = [];
 async function test(name, fn) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
   const page = await ctx.newPage();
@@ -62,6 +63,47 @@ async function startPlay(page, seed = 7) {
   const s = await G(page, 'g.state()');
   assert(s.mode === 'play', 'reset sonrası mod play olmalı, ' + s.mode);
 }
+
+await test('bacaklar adımda yer değiştirmez, yerdeki ayak kaymaz', async page => {
+  await G(page, 'g.manual(true, true)');
+  await G(page, 'g.reset(a[0])', 7);
+  const FR = 1 / 60;
+  let prev = null, maxJump = 0, maxSlide = 0, info = '';
+  const frame = async () => {
+    const r = await G(page, '(g.tick(a[0]), g.draw(a[0]), { legs: g.legs3d(), st: g.state(), p: g.pose() })', FR);
+    if (r.st.mode !== 'play') return r;
+    const L = r.legs;
+    if (prev) for (let i = 0; i < 2; i++) {
+      const j = Math.hypot(L[i].x - prev[i].x, L[i].y - prev[i].y, L[i].z - prev[i].z);
+      if (j > maxJump) { maxJump = j; info = 'bacak ' + i + ' @' + r.st.front.toFixed(2); }
+    }
+    // yerdeki ayaklar: öndeki her zaman; adım yoksa ikisi de
+    const planted = r.p.holding || r.p.landing ? [r.p.frontIdx] : [0, 1];
+    for (const i of planted) {
+      // i. fiziksel bacağın çizilen ayağı, oyundaki yerinde durmalı
+      const d = Math.hypot(L[i].x - r.p.feet[i], L[i].y - 0.07);
+      maxSlide = Math.max(maxSlide, d);
+    }
+    prev = L;
+    return r;
+  };
+  for (let k = 0; k < 10; k++) await frame();
+  for (let st = 0; st < 6; st++) {
+    const s = await G(page, 'g.state()');
+    const hz = await G(page, 'g.hazards()');
+    let best = null;
+    for (let r = st % 2 ? 1.15 : 0.5; r <= 1.3; r += 0.01) { const x = s.front + r; if (hz.every(h => x + FOOT + 0.05 <= h.x || x - FOOT - 0.05 >= h.x + h.w)) { best = r; break; } }
+    assert(best !== null, 'güvenli iniş yok');
+    await G(page, 'g.press()');
+    let r;
+    do { r = await frame(); } while (r.st.reach < best);
+    await G(page, 'g.release()');
+    for (let k = 0; k < 40; k++) r = await frame();
+    assert(r.st.mode === 'play', 'düştü: ' + r.st.reason);
+  }
+  assert(maxJump < 0.4, 'bacak ışınlandı: ' + maxJump.toFixed(3) + ' m (' + info + ')');
+  assert(maxSlide < 0.015, 'yerdeki ayak kaydı: ' + maxSlide.toFixed(3) + ' m');
+});
 
 await test('menüde başlar, dokununca oyun başlar', async page => {
   let s = await G(page, 'g.state()');
