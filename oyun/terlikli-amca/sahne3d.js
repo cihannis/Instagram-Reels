@@ -160,8 +160,11 @@ window.Sahne3D = function (opts) {
       mesh(geo, '#b5523b', g, 0, d.h, 0);
     } else mesh(rbox(d.w + 0.2, 0.22, 1.35, 0.08), '#9c8f7a', g, 0, d.h + 0.05, 0);
     const cols = d.w > 3 ? 3 : 2;
-    for (let f = 0; f * 1.35 + 1.0 < d.h - 0.4; f++) for (let k = 0; k < cols; k++) {
-      const wx = (k - (cols - 1) / 2) * d.w / cols, wy = f * 1.35 + 1.0;
+    // zemin kat (0–2.6 m) dükkân olabilir; üst katlar 3.1 m'den başlar
+    const shopAt = wx => S.shops.some(sh => d.x + d.w / 2 + wx + 0.45 > sh.x - 0.1 && d.x + d.w / 2 + wx - 0.45 < sh.x + sh.w + 0.1);
+    for (let f = 0; (f ? 3.1 + (f - 1) * 1.35 : 1.0) < d.h - 0.4; f++) for (let k = 0; k < cols; k++) {
+      const wx = (k - (cols - 1) / 2) * d.w / cols, wy = f ? 3.1 + (f - 1) * 1.35 : 1.0;
+      if (f === 0 && shopAt(wx)) continue;   // burası dükkânın vitrini
       if (f === 0 && k === 0) {
         mesh(rbox(0.75, 1.7, 0.1, 0.05), '#6b4226', g, wx, 0.85, 0.62);
         mesh(sph(0.04), '#e8c27a', g, wx + 0.25, 0.85, 0.69);
@@ -185,7 +188,9 @@ window.Sahne3D = function (opts) {
     }
     return g;
   }
+  let houseShops = null;
   function updateHouses(camX) {
+    if (houseShops !== S.shops) { houseShops = S.shops; for (const [k, g] of houseObjs) { disposeGroup(g); houseObjs.delete(k); } }
     let i = 0;
     while (houseDef(i).x + houseDef(i).w < camX - 9) i++;
     const keep = new Set();
@@ -289,8 +294,8 @@ window.Sahne3D = function (opts) {
     mesh(new T.CylinderGeometry(0.035, 0.028, 0.1, 12), clay('#c1440e', 0.3), parent, x, y + 0.05, z);
     mesh(new T.CylinderGeometry(0.06, 0.06, 0.012, 14), '#dddddd', parent, x, y, z);
   }
-  // dükkânlar arka binaların zemin katında (bina önü z = -2.15)
-  const SHOP_Z = -1.88;
+  // dükkân, binanın zemin katı: duvarı bina cephesiyle aynı hizada (bina önü z = -2.15)
+  const SHOP_Z = -2.38;
   function buildShop(sh) {
     const D = SHOP_TYPES[sh.type], w = sh.w;
     const o = { grp: new T.Group(), keepers: [] };
