@@ -315,5 +315,17 @@ await test('çizgi roman stili seçilince açılır, çizer ve menüden geri de�
   assert((await G(page, 'g.gl()')).ok, 'düşüşte çizim hatası');
 });
 
+await test('piksel stili: iki dokunuşla seçilir ve hatasız çizer', async page => {
+  await page.touchscreen.tap(60, 35);
+  await page.waitForFunction(() => window.__game && window.__game.stil() === 'ink', null, { timeout: 8000 });
+  await page.touchscreen.tap(60, 35);
+  await page.waitForFunction(() => window.__game && window.__game.stil() === 'piksel', null, { timeout: 8000 });
+  await G(page, 'g.manual(true)'); await G(page, 'g.reset(5)');
+  await G(page, 'g.draw(1/60)');
+  assert((await G(page, 'g.gl()')).ok, '3D açılmadı');
+  await page.touchscreen.tap(60, 35);   // oyun sırasında stil düğmesi yok: dokunuş adım sayılır, stil değişmez
+  assert(await G(page, 'g.stil()') === 'piksel', 'oyun sırasında stil değişmemeli');
+});
+
 console.log(results.join('\n'));
 process.exit(failed ? 1 : 0);

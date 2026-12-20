@@ -33,7 +33,8 @@ const LAND_T = 0.10;          // ayağın yere inme animasyonu
 const FALL_T = 1.7;           // düşüşten sonra bitiş ekranına kadar
 const BEST_KEY = 'terlikliAmca.best', MUTE_KEY = 'terlikliAmca.mute', STIL_KEY = 'terlikliAmca.stil';
 let stil = 'hamur';
-try { if (localStorage.getItem(STIL_KEY) === 'ink') stil = 'ink'; } catch (e) {}
+const STILLER = ['hamur', 'ink', 'piksel'], STIL_AD = { hamur: 'Hamur', ink: 'Çizgi roman', piksel: 'Piksel' };
+try { const v = localStorage.getItem(STIL_KEY); if (STILLER.includes(v)) stil = v; } catch (e) {}
 // çizgi roman efekt yazıları
 const SFX = { crack: 'ÇAT!', banana: 'VIIIZ!', puddle: 'ŞLAP!', cat: 'PAT!', split: 'CIRRT!' };
 const speedAt = d => 1.2 + 0.8 * Math.min(1, Math.max(0, d) / 300);
@@ -739,7 +740,7 @@ function drawMenu() {
   const b = STIL_BTN();
   g.fillStyle = 'rgba(255,250,240,0.95)'; g.strokeStyle = '#2b2f3a'; g.lineWidth = 3;
   g.beginPath(); g.roundRect ? g.roundRect(b.x, b.y, b.w, b.h, 21) : g.rect(b.x, b.y, b.w, b.h); g.fill(); g.stroke();
-  txt('🎨 ' + (stil === 'ink' ? 'Çizgi roman' : 'Hamur'), b.x + b.w / 2, b.y + b.h / 2 + 1, 17, '#2b2f3a', 800, 'center', false);
+  txt('🎨 ' + STIL_AD[stil], b.x + b.w / 2, b.y + b.h / 2 + 1, 17, '#2b2f3a', 800, 'center', false);
 }
 function drawOver() {
   const k = Math.min(1, S.overT / 0.35);
@@ -802,7 +803,7 @@ function render(dt) {
       const [x, y] = R3.project(keeperX(sh), (sh.type === 'kahve' || sh.type === 'bakkal') ? 1.8 : 2.1, R3.keeperZ);
       bubble(x, y, sh.said, '#fffbe8');
     }
-    if (stil === 'ink' && S.sfx && S.mode !== 'menu') { const [x, y] = R3.project(S.sfx.x + 1.0, S.sfx.y + 1.1, 0.3); drawSfx(x, y, S.sfx); }
+    if (stil !== 'hamur' && S.sfx && S.mode !== 'menu') { const [x, y] = R3.project(S.sfx.x + 1.0, S.sfx.y + 1.1, 0.3); drawSfx(x, y, S.sfx); }
     if (S.mode === 'fall' && S.reason) { const [x, y] = R3.project(pose.head.x, pose.head.y + 0.45, 0); bubble(x, y, LINES[S.reason]); }
   } else {
     g.fillStyle = '#f3d9b1'; g.fillRect(0, 0, W, H);
@@ -845,7 +846,7 @@ function onDown(e) {
   if (e.cancelable) e.preventDefault();
   if (activeId !== null) return;              // ikinci parmak yok sayılır
   if (S.mode === 'menu' && e.clientX !== undefined && inBtn(e, STIL_BTN())) {
-    try { localStorage.setItem(STIL_KEY, stil === 'ink' ? 'hamur' : 'ink'); } catch (er) {}
+    try { localStorage.setItem(STIL_KEY, STILLER[(STILLER.indexOf(stil) + 1) % STILLER.length]); } catch (er) {}
     location.reload();
     return;
   }
