@@ -1,0 +1,8 @@
+{
+  "appId": "com.terlikliamca.oyun",
+  "appName": "Terlikli Amca",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#7cc6ee"
+  }
+}

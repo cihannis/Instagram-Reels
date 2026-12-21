@@ -1,0 +1,74 @@
+name: Terlikli Amca Android
+
+# Oyunun web dosyalarından Capacitor ile Android uygulaması derler.
+# Çıktılar (Actions → bu çalıştırma → Artifacts): deneme APK'sı (telefona kurulur) ve Play Store'a yüklenecek AAB.
+# İsteğe bağlı sırlar (Settings → Secrets and variables → Actions):
+#   ANAHTAR_SIFRE   uzun, rastgele parola: Play yükleme anahtarı bundan türetilir (yoksa AAB imzasız olur)
+#   ADMOB_UYGULAMA  AdMob uygulama kimliği  ca-app-pub-...~...   (yoksa Google test kimlikleri)
+#   ADMOB_ODULLU    ödüllü reklam birimi   ca-app-pub-.../...
+#   ADMOB_GECIS     geçiş reklamı birimi   ca-app-pub-.../...
+on:
+  push:
+    paths:
+      - 'oyun/terlikli-amca/**'
+      - '.github/workflows/terlikli-amca-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  derle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: oyun/terlikli-amca/android-uygulama
+    env:
+      ADMOB_UYGULAMA: ${{ secrets.ADMOB_UYGULAMA }}
+      ADMOB_ODULLU: ${{ secrets.ADMOB_ODULLU }}
+      ADMOB_GECIS: ${{ secrets.ADMOB_GECIS }}
+      ANAHTAR_SIFRE: ${{ secrets.ANAHTAR_SIFRE }}
+      ANAHTAR_TAKMA: yukleme
+      SURUM_KODU: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Bağımlılıklar
+        run: npm ci --no-audit --no-fund
+      - name: Oyun dosyaları (www)
+        run: node hazirla.mjs
+      - name: Yükleme anahtarı (paroladan türetilir)
+        run: |
+          if [ -n "$ANAHTAR_SIFRE" ]; then
+            pip install --quiet cryptography
+            python3 anahtar-turet.py "$RUNNER_TEMP/yukleme.p12"
+            echo "ANAHTAR_DOSYA=$RUNNER_TEMP/yukleme.p12" >> "$GITHUB_ENV"
+          else
+            echo "ANAHTAR_SIFRE sırrı yok: AAB imzasız derlenecek (Play'e yüklenemez, APK denemesi çalışır)"
+          fi
+      - name: Android projesi
+        run: |
+          npx cap add android
+          npx capacitor-assets generate --android
+          node android-yamala.mjs
+          npx cap sync android
+      - name: Derle
+        working-directory: oyun/terlikli-amca/android-uygulama/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: terlikli-amca-deneme-apk
+          path: oyun/terlikli-amca/android-uygulama/android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: terlikli-amca-play-aab
+          path: oyun/terlikli-amca/android-uygulama/android/app/build/outputs/bundle/release/app-release.aab

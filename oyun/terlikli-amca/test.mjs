@@ -120,11 +120,14 @@ await test('otomatik oyuncu 60 m düşmeden gider', async page => {
     const s = await G(page, 'g.state()');
     assert(s.mode === 'play', 'düştü: ' + s.reason + ' @' + s.dist);
     // sokak kurulup yıkılırken geometri sayısı büyümemeli (bellek sızıntısı)
-    if (geo20 === null && s.dist >= 20) { await G(page, 'g.draw(1/60)'); geo20 = (await G(page, 'g.glInfo()')).geo; }
+    // sahnedeki geometri sayısı sabit kalmalı (yıkılan nesne sahnede kalmaz); GPU sayısı paylaşımlı model önbelleği
+    // (esnaf/engel türleri ilk göründükçe) kadar artabilir, ama sınırlı kalmalı
+    const say = async () => { await G(page, 'g.draw(1/60)'); return [(await G(page, 'g.r3().dbgGeos().length')), (await G(page, 'g.glInfo()')).geo]; };
+    if (geo20 === null && s.dist >= 20) geo20 = await say();
     if (s.dist >= 60) {
-      await G(page, 'g.draw(1/60)');
-      const geo60 = (await G(page, 'g.glInfo()')).geo;
-      assert(geo60 - geo20 < 30, 'geometri sızıntısı: 20 m ' + geo20 + ' → 60 m ' + geo60);
+      const geo60 = await say();
+      assert(geo60[0] - geo20[0] < 30, 'sahnede geometri birikiyor: 20 m ' + geo20[0] + ' → 60 m ' + geo60[0]);
+      assert(geo60[1] - geo20[1] < 150, 'GPU geometri sızıntısı: 20 m ' + geo20[1] + ' → 60 m ' + geo60[1]);
       return;
     }
     await safeStep(page);

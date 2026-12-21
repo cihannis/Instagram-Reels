@@ -1,0 +1,21 @@
+{
+  "name": "terlikli-amca-android",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Terlikli Amca: web oyununun Capacitor ile Android uygulaması (AdMob reklamlı)",
+  "scripts": {
+    "hazirla": "node hazirla.mjs",
+    "android-ekle": "cap add android && node android-yamala.mjs",
+    "simgeler": "capacitor-assets generate --android",
+    "esitle": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "9.1.2",
+    "@capacitor/android": "9.2.0",
+    "@capacitor/core": "9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "9.2.0"
+  }
+}

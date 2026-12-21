@@ -1044,6 +1044,7 @@ window.Sahne3D = function (opts) {
   }
   // canlı yüz: karikatür gözler (kırpar, bakar, sevinçte ^^ olur), gür kaşlar, burun, yanak, açık gülüş
   const eyeWhite = toon('#fbfbf6', { roughness: 0.35 }), pupilM = toon('#1c1714', { roughness: 0.3 }), shineM = new T.MeshBasicMaterial({ color: '#ffffff' });
+  const gulusM = toon('#4a1515', { side: T.DoubleSide }), dilM = toon('#e35d6a', { side: T.DoubleSide });
   const cheekM = new T.MeshBasicMaterial({ color: '#ff8c8c', transparent: true, opacity: 0.55, depthWrite: false });
   function faceDetail(F, f, front, eyeY, eyeX, opt) {
     const z = front + 0.004;
@@ -1056,7 +1057,7 @@ window.Sahne3D = function (opts) {
       mesh(sph(0.0065), shineM, pu, 0.007, 0.008, 0.017, false);
       e.userData.pu = pu; F.eyes.push(e);
       // sevinç gözü: ters U çizgi
-      const h = mesh(new T.TorusGeometry(0.026, 0.0075, 6, 14, Math.PI), pupilM, f, side * eyeX, eyeY - 0.008, z + 0.004, false);
+      const h = mesh(G('mutluGoz', () => new T.TorusGeometry(0.026, 0.0075, 6, 14, Math.PI)), pupilM, f, side * eyeX, eyeY - 0.008, z + 0.004, false);
       h.visible = false; F.happy.push(h);
     }
     if (!opt.brows) F.brows.forEach((b, i) => { b.scale.set(1.45, 1.9, 1.3); b.material = clay(opt.brow || '#2b2420'); b.position.x = (i ? 1 : -1) * eyeX; b.position.z = z + 0.008; });
@@ -1066,9 +1067,9 @@ window.Sahne3D = function (opts) {
     F.cheeks = [-1, 1].map(side => mesh(sph(0.026, 1.15, 0.75, 0.2), cheekM, f, side * (eyeX + 0.03), eyeY - 0.05, z + 0.002, false));
     // açık gülüş: koyu yarım ay + üst dişler + dil
     F.grin = new T.Group(); F.grin.position.set(0, eyeY - opt.mouthY, opt.front + (opt.mouthZ || 0.008)); f.add(F.grin);
-    const gm = mesh(new T.CircleGeometry(0.042, 18, Math.PI, Math.PI), toon('#4a1515', { side: T.DoubleSide }), F.grin, 0, 0, 0, false); gm.scale.y = 0.8;
-    mesh(new T.PlaneGeometry(0.06, 0.012), clay('#ffffff'), F.grin, 0, -0.006, 0.001, false);
-    mesh(new T.CircleGeometry(0.018, 12, Math.PI, Math.PI), toon('#e35d6a', { side: T.DoubleSide }), F.grin, 0, -0.022, 0.001, false);
+    const gm = mesh(G('gulus', () => new T.CircleGeometry(0.042, 18, Math.PI, Math.PI)), gulusM, F.grin, 0, 0, 0, false); gm.scale.y = 0.8;
+    mesh(G('gulusDis', () => new T.PlaneGeometry(0.06, 0.012)), clay('#ffffff'), F.grin, 0, -0.006, 0.001, false);
+    mesh(G('gulusDil', () => new T.CircleGeometry(0.018, 12, Math.PI, Math.PI)), dilM, F.grin, 0, -0.022, 0.001, false);
     F.grin.visible = false;
   }
   // göz/kaş/ağız ifadesi (Kenney yüzü)
@@ -1241,6 +1242,8 @@ window.Sahne3D = function (opts) {
     houseShops = null;
     for (const [sh, o] of shopObjs) { disposeGroup(o.grp); shopObjs.delete(sh); }
     for (const [h, o] of hazObjs) { disposeGroup(o.grp); hazObjs.delete(h); }
+    // her engel türünün ortak parçalarını şimdi bir kez kur: ilk karşılaşmada takılma olmasın
+    for (const type of ['crack', 'banana', 'puddle', 'cat', 'islak', 'top', 'guvercin']) disposeGroup(buildHazard({ x: -100, w: 0.5, type, seed: 1 }).grp);
   }
   const KP = new T.Vector3();
   function updateKAmca(p, ex, time) {
@@ -1489,6 +1492,6 @@ window.Sahne3D = function (opts) {
   }
   const legs = () => A.legs.map(L => L.ft).map(m => ({ x: m.position.x, y: m.position.y, z: m.position.z }));
   kitLoad();
-  return { dbgLegs: () => A.legs.map(L => [L.th, L.sh, L.ft].map(o => { const b = new T.Box3().setFromObject(o); return [b.min.toArray().map(v => +v.toFixed(2)), b.max.toArray().map(v => +v.toFixed(2)), o.children.length, +o.scale.y.toFixed(2), +o.rotation.z.toFixed(2)]; })).concat([[A.k.legParts.len]]), dbgHaz: () => [...hazObjs].map(([h, o]) => { const b = new T.Box3().setFromObject(o.grp); return [h.type, h.x.toFixed(2), b.min.toArray().map(v => v.toFixed(2)).join(','), b.max.toArray().map(v => v.toFixed(2)).join(','), o.cat ? o.cat.children.length : '-']; }), kitReady: () => KIT.ready, cam: o => { Object.assign(CAM, o || {}); resize(W, H); return CAM; }, costume, info: () => ({ geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }), render, project, resize, isLow: () => low, setLow, inkOn: () => !!ink, legs, keeperZ: SHOP_Z + 0.55, tilesVisible: () => tiles.visible && !tiles.frustumCulled };
+  return { dbgGeos: () => { const m = new Map(); scene.traverse(o => { if (o.geometry) m.set(o.geometry.uuid, o.geometry.type + (shared.has(o.geometry) ? '*' : '') + ':' + (o.name || (o.parent && o.parent.name) || '')); }); return [...m.entries()]; }, dbgLegs: () => A.legs.map(L => [L.th, L.sh, L.ft].map(o => { const b = new T.Box3().setFromObject(o); return [b.min.toArray().map(v => +v.toFixed(2)), b.max.toArray().map(v => +v.toFixed(2)), o.children.length, +o.scale.y.toFixed(2), +o.rotation.z.toFixed(2)]; })).concat([[A.k.legParts.len]]), dbgHaz: () => [...hazObjs].map(([h, o]) => { const b = new T.Box3().setFromObject(o.grp); return [h.type, h.x.toFixed(2), b.min.toArray().map(v => v.toFixed(2)).join(','), b.max.toArray().map(v => v.toFixed(2)).join(','), o.cat ? o.cat.children.length : '-']; }), kitReady: () => KIT.ready, cam: o => { Object.assign(CAM, o || {}); resize(W, H); return CAM; }, costume, info: () => ({ geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }), render, project, resize, isLow: () => low, setLow, inkOn: () => !!ink, legs, keeperZ: SHOP_Z + 0.55, tilesVisible: () => tiles.visible && !tiles.frustumCulled };
 };
 })();

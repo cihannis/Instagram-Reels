@@ -14,12 +14,9 @@
   #hud{z-index:2}
   #gl{z-index:1}
   /* Fredoka — The Fredoka Project Authors, SIL Open Font License 1.1 (fonts/FREDOKA-OFL.txt). Yerel dosya. */
-  @font-face{font-family:'Fredoka';font-style:normal;font-weight:300 700;font-display:swap;
-    src:url(fonts/fredoka-latin.woff2) format('woff2');
-    unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-  @font-face{font-family:'Fredoka';font-style:normal;font-weight:300 700;font-display:swap;
-    src:url(fonts/fredoka-latin-ext.woff2) format('woff2');
-    unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+  /* Fredoka'da Türkçe İ Ş Ğ yok: araclar/yazi-tipi-turkce.py Fredoka'nın kendi parçalarından ekler (aynı OFL lisansı). */
+  @font-face{font-family:'Fredoka';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/fredoka-tr-600.woff2) format('woff2')}
+  @font-face{font-family:'Fredoka';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/fredoka-tr-700.woff2) format('woff2')}
 </style>
 </head>
 <body>
@@ -330,10 +327,15 @@ const Reklam = (() => {
   // Google'ın herkese açık TEST kimlikleri; yayında android/reklam-kimlikleri.js gerçek kimlikleri verir
   const ID = Object.assign({ odullu: 'ca-app-pub-3940256099942544/5224354917', gecis: 'ca-app-pub-3940256099942544/1033173712' }, window.REKLAM_KIMLIK || {});
   let hazir = false, oyunSay = 0;
-  if (AD) AD.initialize({}).then(async () => {
-    try { const c = await AD.requestConsentInfo(); if (c.isConsentFormAvailable && c.status === 'REQUIRED') await AD.showConsentForm(); } catch (e) {}
-    hazir = true;
-  }).catch(() => {});
+  // önce kullanıcı onayı (UMP: AB/İngiltere'de form çıkar), izin varsa SDK başlar; arayüz açıldıktan sonra
+  if (AD) setTimeout(async () => {
+    try {
+      let c = await AD.requestConsentInfo();
+      if (c.isConsentFormAvailable && c.status === 'REQUIRED') c = await AD.showConsentForm();
+      if (c.canRequestAds === false) return;
+      await AD.initialize({}); hazir = true;
+    } catch (e) {}
+  }, 1200);
   return {
     yerel: !!AD,
     odullu(cb) {   // cb(true): reklam sonuna kadar izlendi, ödül hak edildi
@@ -1456,6 +1458,7 @@ window.__game = {
   stil: () => 'modern',
   cam: o => R3 && R3.cam(o),
   glInfo: () => R3 && R3.info(),
+  r3: () => R3,
   fonts: () => ({ ok: fontOk, check: !!(document.fonts && document.fonts.check('700 40px "Fredoka"', 'ŞĞİÇÖÜşğıçöü')), faces: document.fonts ? [...document.fonts].filter(f => f.family.replace(/["']/g, '') === 'Fredoka').map(f => f.status) : [] }),
   ink: () => !!(R3 && R3.inkOn()),
   kit: () => !!(R3 && R3.kitReady()),
