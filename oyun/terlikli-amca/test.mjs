@@ -267,7 +267,7 @@ await test('dükkân önünde düşünce esnaf tepki verir ve bitiş ekranında 
   assert(s.witness && s.witness.length > 3, 'tanık adı olmalı: ' + s.witness);
 });
 
-await test('3D piksel sahne açılır ve hatasız çizer', async page => {
+await test('3D modern sahne açılır ve hatasız çizer', async page => {
   await page.waitForTimeout(1500);
   let r = await G(page, 'g.gl()');
   assert(r.ok, '3D açılmadı: ' + r.error);
@@ -296,51 +296,52 @@ await test('kaldırım taşları 15 m sonra da çizilir', async page => {
   let tile = 0;
   if (PNG) {
     const im = PNG.sync.read(png);
-    for (const [x, y] of pts) { const i = (Math.round(y) * im.width + Math.round(x)) * 4; if (im.data[i] > im.data[i + 1] + 5) tile++; }
+    for (const [x, y] of pts) { const i = (Math.round(y) * im.width + Math.round(x)) * 4; if (im.data[i] > 150 && im.data[i] >= im.data[i + 2] - 5) tile++; }
   } else {
     // pngjs yoksa tarayıcıda oku
     tile = await page.evaluate(async ([b64, pts]) => {
       const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
       const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
       const x = c.getContext('2d'); x.drawImage(img, 0, 0);
-      return pts.filter(([px, py]) => { const d = x.getImageData(Math.round(px), Math.round(py), 1, 1).data; return d[0] > d[1] + 5; }).length;
+      return pts.filter(([px, py]) => { const d = x.getImageData(Math.round(px), Math.round(py), 1, 1).data; return d[0] > 150 && d[0] >= d[2] - 5; }).length;
     }, [png.toString('base64'), pts]);
   }
-  assert(tile >= 3, 'kaldırım taşı görünmüyor (' + tile + '/5 nokta taş renginde)');
+  assert(tile >= 3, 'kaldırım taşı görünmüyor (' + tile + '/5 nokta açık taş renginde)');
 });
 
-await test('oyun piksel stiliyle açılır, düşüşte çizer, font yüklenir', async page => {
-  // eski stil seçimi kayıtlı olsa bile tek stil: piksel
+await test('oyun modern 3D stille açılır, düşüşte çizer, font yüklenir', async page => {
+  // eski stil seçimi kayıtlı olsa bile tek stil: modern 3D
   await page.evaluate(() => localStorage.setItem('terlikliAmca.stil', 'hamur'));
   await page.reload();
   await page.waitForFunction(() => !!window.__game, null, { timeout: 5000 });
-  assert(await G(page, 'g.stil()') === 'piksel', 'stil piksel olmalı');
+  assert(await G(page, 'g.stil()') === 'modern', 'stil modern olmalı');
   assert(await page.evaluate(() => localStorage.getItem('terlikliAmca.stil')) === null, 'eski stil anahtarı silinmeli');
   const gl = await G(page, 'g.gl()');
   assert(gl.ok, '3D açılmadı: ' + gl.error);
-  assert(await G(page, 'g.ink()'), 'piksel son işlemi (kontur) açık olmalı');
-  // Pixelify Sans yerelden yüklenir, Türkçe harfler dahil
+  assert(!(await G(page, 'g.ink()')), 'son işlem (piksel/kontur) kapalı olmalı');
+  // Fredoka yerelden yüklenir, Türkçe harfler dahil
   await page.waitForFunction(() => window.__game.fonts().ok, null, { timeout: 8000 });
   const f = await G(page, 'g.fonts()');
-  assert(f.check && f.faces.length >= 2 && f.faces.every(x => x === 'loaded'), 'Pixelify Sans yüklenmedi: ' + JSON.stringify(f));
+  assert(f.check && f.faces.length >= 2 && f.faces.every(x => x === 'loaded'), 'Fredoka yüklenmedi: ' + JSON.stringify(f));
   // menüde sol üstte artık stil düğmesi yok: dokunuş oyunu başlatır
   await page.touchscreen.tap(60, 35);
   assert((await G(page, 'g.state()')).mode === 'play', 'sol üst dokunuş oyunu başlatmalı');
   await G(page, 'g.manual(true)'); await G(page, 'g.reset(5)');
   await G(page, 'g.tick(0.2)'); await G(page, 'g.draw(1/60)');
-  // amcanın çevresinde koyu kontur pikselleri olmalı
+  // amca ekranda: kalçası görünür alanda ve çevresi gökyüzü/zeminden farklı (pantolon lacivert)
   const hip = (await G(page, 'g.pose()')).hip;
   const [hx, hy] = await G(page, 'g.proj(a[0], a[1], 0)', hip.x, hip.y);
+  assert(hx > 20 && hx < 370 && hy > 60 && hy < 780, 'amca ekran dışında: ' + hx + ',' + hy);
   const png = await page.screenshot();
-  const dark = await page.evaluate(async ([b64, hx, hy]) => {
+  const navy = await page.evaluate(async ([b64, hx, hy]) => {
     const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     const x = c.getContext('2d'); x.drawImage(img, 0, 0);
-    const d = x.getImageData(Math.max(0, Math.round(hx - 70)), Math.max(0, Math.round(hy - 120)), 140, 220).data;
-    let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 40 && d[i + 1] < 40 && d[i + 2] < 40) n++;
+    const d = x.getImageData(Math.max(0, Math.round(hx - 70)), Math.max(0, Math.round(hy - 40)), 140, 200).data;
+    let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 2] > d[i] + 15 && d[i] < 90) n++;
     return n;
   }, [png.toString('base64'), hx, hy]);
-  assert(dark > 300, 'amcanın konturu görünmüyor (' + dark + ' koyu piksel)');
+  assert(navy > 300, 'amcanın pantolonu görünmüyor (' + navy + ' lacivert piksel)');
   // split → düşüş: efekt yazısı + bağırma balonu çizilir
   await G(page, 'g.press()'); await G(page, 'g.tick(1.2)');
   await G(page, 'g.draw(1/60)');
@@ -348,10 +349,10 @@ await test('oyun piksel stiliyle açılır, düşüşte çizer, font yüklenir',
   const sfx = await G(page, 'g.sfx()');
   assert(sfx && sfx.text === 'CIRRT!', 'efekt yazısı olmalı: ' + JSON.stringify(sfx));
   assert((await G(page, 'g.gl()')).ok, 'düşüşte çizim hatası');
-  // düşük kalite: kontur kalır
+  // düşük kalite: çizim sürer
   await G(page, 'g.setLow()'); await G(page, 'g.tick(2)'); await G(page, 'g.draw(1/60)');
   assert((await G(page, 'g.state()')).mode === 'over', 'over olmalı');
-  assert((await G(page, 'g.gl()')).ok && await G(page, 'g.ink()'), 'düşük kalitede kontur kapanmamalı');
+  assert((await G(page, 'g.gl()')).ok, 'düşük kalitede çizim hatası');
   // oyun sonu paneli: dokunup bırakınca yeni oyun
   await G(page, 'g.tick(1)'); await G(page, 'g.draw(1/60)');
   await page.touchscreen.tap(195, 420);

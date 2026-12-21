@@ -12,13 +12,14 @@ window.Sahne3D = function (opts) {
   let curCls = BG;   // mesh() ile yeni yaratılan nesnelerin sınıfı
 
   // ---------- Kurulum ----------
-  const renderer = new T.WebGLRenderer({ canvas, antialias: false });
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   let pixelRatio = Math.min(2, window.devicePixelRatio || 1);
   renderer.setPixelRatio(pixelRatio);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.BasicShadowMap;   // piksel sanat: keskin gölge
+  renderer.shadowMap.type = T.PCFSoftShadowMap;   // yumuşak gölge
   renderer.outputColorSpace = T.SRGBColorSpace;
-  renderer.toneMapping = T.NoToneMapping;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
 
   const scene = new T.Scene();
   {
@@ -28,18 +29,14 @@ window.Sahne3D = function (opts) {
     x.fillStyle = gr; x.fillRect(0, 0, 4, 256);
     const tx = new T.CanvasTexture(c); tx.colorSpace = T.SRGBColorSpace; scene.background = tx;
   }
-  // izometrik (ortografik) kamera: yol ekranda sol alttan sağ üste uzanır, amca sol altta
-  const ISO = { yaw: 35 * Math.PI / 180, elev: 35 * Math.PI / 180, view: 5.4, ax: 0.27, ay: 0.3 };
-  const PIX_H = 280;   // piksel sanat çözünürlüğü (dikey piksel sayısı)
-  const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
-  const camDir = new T.Vector3(-Math.cos(ISO.yaw) * Math.cos(ISO.elev), Math.sin(ISO.elev), Math.sin(ISO.yaw) * Math.cos(ISO.elev));
-  const camR = new T.Vector3(Math.sin(ISO.yaw), 0, Math.cos(ISO.yaw));            // ekran sağı
-  const camU = new T.Vector3().crossVectors(camDir, camR).normalize();    // ekran yukarısı
-  scene.add(new T.HemisphereLight(0xfff4e0, 0x8a6b4a, 0.95));
-  const sun = new T.DirectionalLight(0xffe2b8, 2.3);
-  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -7, right: 9, top: 8, bottom: -5, near: 0.5, far: 34 });
-  sun.shadow.bias = -0.0006; sun.shadow.radius = 1;   // keskin gölge kenarı
+  // önden 3/4 perspektif kamera: amca kameraya doğru yürür, yüzü görünür; önündeki yol ekranın altında
+  const CAM = { fov: 38, ahead: 5.5, side: 2.3, up: 2.8, lookAhead: 1.0, lookUp: 0.62, lookZ: -0.4 };
+  const camera = new T.PerspectiveCamera(CAM.fov, 1, 0.1, 90);
+  scene.add(new T.HemisphereLight(0xdcefff, 0x9a7b5a, 1.1));
+  const sun = new T.DirectionalLight(0xfff0d8, 2.6);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -6, right: 8, top: 7, bottom: -5, near: 0.5, far: 34 });
+  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 3;
   scene.add(sun, sun.target);
   const rim = new T.DirectionalLight(0xbfe0ff, 0.55); rim.position.set(-4, 3, -4); scene.add(rim);
 
@@ -51,7 +48,8 @@ window.Sahne3D = function (opts) {
     const t = new T.DataTexture(new Uint8Array([140, 140, 140, 255, 199, 199, 199, 255, 255, 255, 255, 255]), 3, 1, T.RGBAFormat);
     t.minFilter = t.magFilter = T.NearestFilter; t.needsUpdate = true; return t;
   })();
-  const toon = (color, extra) => new T.MeshToonMaterial(Object.assign({ color, gradientMap: toonGrad }, extra));
+  // modern PBR malzeme: hafif mat yüzey, yumuşak ışık geçişi
+  const toon = (color, extra) => new T.MeshStandardMaterial(Object.assign({ color, roughness: 0.72, metalness: 0.0 }, extra));
   function clay(color) {   // paylaşılan toon malzeme (adı eski; renk başına bir tane)
     return mats[color] || (mats[color] = toon(color));
   }
@@ -767,9 +765,10 @@ window.Sahne3D = function (opts) {
   let W = 1, H = 1;
   function resize(w, h) {
     W = w; H = h; renderer.setSize(w, h, false);
-    const vh = ISO.view, vw = vh * w / h;
-    Object.assign(camera, { left: -vw / 2, right: vw / 2, top: vh / 2, bottom: -vh / 2 });
-    camera.updateProjectionMatrix(); if (ink) ink.resize();
+    camera.aspect = w / h;
+    // dar (dikey) ekranda görüş alanını genişlet: amca ve önündeki yol sığsın
+    camera.fov = w / h < 0.75 ? CAM.fov + (0.75 - w / h) * 40 : CAM.fov;
+    camera.updateProjectionMatrix();
   }
   let frames = 0, slowSum = 0, low = false;
   function autoQuality(dt) {
@@ -781,65 +780,11 @@ window.Sahne3D = function (opts) {
   function setLow() {
     low = true; renderer.shadowMap.enabled = false; sun.castShadow = false;
     renderer.setPixelRatio(1);
-    if (ink) ink.lowQuality();
     resize(W, H);
     scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
   }
 
-  // ---------- Piksel sanat son işlemi ----------
-  // Sahne düşük çözünürlüklü hedefe (PIX_H piksel yükseklik) çizilir; tam ekran dörtgende
-  // en yakın komşu büyütme + sınırlı palet + 1 piksel kontur (önde kalan nesnenin dış kenarı).
-  let ink = null;
-  const caps = renderer.capabilities, ext = renderer.extensions;
-  const canDepth = caps.isWebGL2 || ext.has('WEBGL_depth_texture');
-  if (canDepth) {
-    const rtC = new T.WebGLRenderTarget(4, 4);
-    rtC.texture.minFilter = rtC.texture.magFilter = T.NearestFilter;
-    rtC.depthTexture = new T.DepthTexture(4, 4); rtC.depthTexture.type = T.UnsignedIntType;
-    rtC.depthTexture.minFilter = rtC.depthTexture.magFilter = T.NearestFilter;
-    const quadMat = new T.ShaderMaterial({
-      uniforms: { tC: { value: rtC.texture }, tD: { value: rtC.depthTexture }, res: { value: new T.Vector2(4, 4) },
-                  near: { value: camera.near }, far: { value: camera.far } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: `
-        uniform sampler2D tC, tD; uniform vec2 res; uniform float near, far; varying vec2 vUv;
-        float ld(vec2 uv){ return near + texture2D(tD, uv).x * (far - near); }   // ortografik: doğrusal derinlik (metre)
-        void main(){
-          vec2 px = floor(vUv * res) + 0.5, uv = px / res, o = 1.0 / res;
-          vec3 c = pow(max(texture2D(tC, uv).rgb, 0.0), vec3(1.0 / 2.2));
-          // sınırlı palet: kanal başına 12 seviye, hafif doygunluk
-          float lum = dot(c, vec3(0.299, 0.587, 0.114));
-          c = clamp(mix(vec3(lum), c, 1.12), 0.0, 1.0);
-          c = floor(c * 11.0 + 0.5) / 11.0;
-          // 1 piksel kontur: komşu en az 12 cm daha uzaksa bu piksel öndeki nesnenin kenarıdır
-          float d = ld(uv), e = 0.0;
-          e = max(e, step(0.12, ld(uv + vec2(o.x, 0.0)) - d));
-          e = max(e, step(0.12, ld(uv - vec2(o.x, 0.0)) - d));
-          e = max(e, step(0.12, ld(uv + vec2(0.0, o.y)) - d));
-          e = max(e, step(0.12, ld(uv - vec2(0.0, o.y)) - d));
-          if (d > far * 0.98) e = 0.0;   // gökyüzü kenar almaz
-          c = mix(c, c * 0.22 + vec3(0.05, 0.03, 0.07), e);
-          gl_FragColor = vec4(c, 1.0);
-        }`,
-      depthTest: false, depthWrite: false
-    });
-    const qScene = new T.Scene(), qCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    qScene.add(new T.Mesh(new T.PlaneGeometry(2, 2), quadMat));
-    ink = {
-      size: new T.Vector2(4, 4),
-      resize() {
-        const h = PIX_H, w = Math.max(1, Math.round(h * W / H));
-        this.size.set(w, h);
-        rtC.setSize(w, h); rtC.depthTexture.image.width = w; rtC.depthTexture.image.height = h;
-        quadMat.uniforms.res.value.set(w, h);
-      },
-      lowQuality() {},
-      render() {
-        renderer.setRenderTarget(rtC); renderer.render(scene, camera);
-        renderer.setRenderTarget(null); renderer.render(qScene, qCam);
-      }
-    };
-  }
+  const ink = null;   // son işlem yok: doğrudan modern 3D çizim
 
   let lastSeed = -1;
   function render(v) {
@@ -856,16 +801,9 @@ window.Sahne3D = function (opts) {
     updateAmca(pose, ex, time);
     updateParticles();
     const sx = shake ? (Math.random() - 0.5) * shake * 0.08 : 0, sy = shake ? (Math.random() - 0.5) * shake * 0.08 : 0;
-    // amca ekranın sol altında (ax, ay oranında) dursun; görüş merkezi buna göre kayar
-    const vh = ISO.view, vw = vh * W / H;
-    const tgt = new T.Vector3(camX, 0.9, 0).addScaledVector(camR, vw * (0.5 - ISO.ax)).addScaledVector(camU, vh * (0.5 - ISO.ay));
-    // kamerayı piksel ızgarasına oturt: kayarken pikseller titremesin
-    const texel = vh / PIX_H;
-    const a = Math.round(tgt.dot(camR) / texel) * texel + sx, b = Math.round(tgt.dot(camU) / texel) * texel + sy, c = tgt.dot(camDir);
-    const base = new T.Vector3().addScaledVector(camR, a).addScaledVector(camU, b).addScaledVector(camDir, c);
-    camera.position.copy(base).addScaledVector(camDir, 30);
-    camera.lookAt(base);
-    sun.position.set(camX + 4, 8, 6); sun.target.position.set(camX + 2, 0, -0.5);
+    camera.position.set(camX + CAM.ahead + sx, CAM.up + sy, CAM.side);
+    camera.lookAt(camX + CAM.lookAhead, CAM.lookUp, CAM.lookZ);
+    sun.position.set(camX + 5, 9, 5); sun.target.position.set(camX + 0.5, 0, -0.5);
     if (ink) ink.render(); else renderer.render(scene, camera);
   }
   const pv = new T.Vector3();
@@ -874,6 +812,6 @@ window.Sahne3D = function (opts) {
     return [(pv.x + 1) / 2 * W, (1 - pv.y) / 2 * H];
   }
   const legs = () => A.legs.map(L => L.ft).map(m => ({ x: m.position.x, y: m.position.y, z: m.position.z }));
-  return { info: () => ({ geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }), render, project, resize, isLow: () => low, setLow, inkOn: () => !!ink, legs, keeperZ: SHOP_Z + 0.55, tilesVisible: () => tiles.visible && !tiles.frustumCulled };
+  return { cam: o => { Object.assign(CAM, o || {}); resize(W, H); return CAM; }, info: () => ({ geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }), render, project, resize, isLow: () => low, setLow, inkOn: () => !!ink, legs, keeperZ: SHOP_Z + 0.55, tilesVisible: () => tiles.visible && !tiles.frustumCulled };
 };
 })();
