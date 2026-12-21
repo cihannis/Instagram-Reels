@@ -1130,7 +1130,7 @@ window.__game = {
   fonts: () => ({ ok: fontOk, check: !!(document.fonts && document.fonts.check('700 40px "Fredoka"', 'ŞĞİÇÖÜşğıçöü')), faces: document.fonts ? [...document.fonts].filter(f => f.family.replace(/["']/g, '') === 'Fredoka').map(f => f.status) : [] }),
   ink: () => !!(R3 && R3.inkOn()),
   kit: () => !!(R3 && R3.kitReady()),
-  dbgHaz: () => R3 && R3.dbgHaz(),
+  dbgHaz: () => R3 && R3.dbgHaz(), dbgLegs: () => R3 && R3.dbgLegs(),
   setLow: () => R3 && R3.setLow(),
   sfx: () => S.sfx && { text: S.sfx.text, t: S.sfx.t },
   proj: (x, y, z) => R3 ? R3.project(x, y, z) : null,

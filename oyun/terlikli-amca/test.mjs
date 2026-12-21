@@ -345,7 +345,7 @@ await test('oyun modern 3D stille açılır, düşüşte çizer, font yüklenir'
   assert((await G(page, 'g.state()')).mode === 'play', 'sol üst dokunuş oyunu başlatmalı');
   await G(page, 'g.manual(true)'); await G(page, 'g.reset(5)');
   await G(page, 'g.tick(0.2)'); await G(page, 'g.draw(1/60)');
-  // amca ekranda: kalçası görünür alanda ve çevresi gökyüzü/zeminden farklı (pantolon lacivert)
+  // amca ekranda: kalçası görünür alanda ve çevresi gökyüzü/zeminden farklı (kahverengi-gri kumaş pantolon)
   const hip = (await G(page, 'g.pose()')).hip;
   const [hx, hy] = await G(page, 'g.proj(a[0], a[1], 0)', hip.x, hip.y);
   assert(hx > 20 && hx < 370 && hy > 60 && hy < 780, 'amca ekran dışında: ' + hx + ',' + hy);
@@ -355,10 +355,10 @@ await test('oyun modern 3D stille açılır, düşüşte çizer, font yüklenir'
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     const x = c.getContext('2d'); x.drawImage(img, 0, 0);
     const d = x.getImageData(Math.max(0, Math.round(hx - 70)), Math.max(0, Math.round(hy - 40)), 140, 200).data;
-    let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 2] > d[i] + 15 && d[i] < 90) n++;
+    let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 40 && d[i] < 125 && d[i] >= d[i + 1] && d[i + 1] >= d[i + 2] && d[i] - d[i + 2] >= 10 && d[i] - d[i + 2] <= 50) n++;
     return n;
   }, [png.toString('base64'), hx, hy]);
-  assert(navy > 300, 'amcanın pantolonu görünmüyor (' + navy + ' lacivert piksel)');
+  assert(navy > 300, 'amcanın pantolonu görünmüyor (' + navy + ' pantolon pikseli)');
   // split → düşüş: efekt yazısı + bağırma balonu çizilir
   await G(page, 'g.press()'); await G(page, 'g.tick(1.2)');
   await G(page, 'g.draw(1/60)');

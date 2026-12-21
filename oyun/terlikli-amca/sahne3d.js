@@ -888,6 +888,8 @@ window.Sahne3D = function (opts) {
     F.mouthO = mesh(sph(0.022, 1, 1.25, 0.4), '#3a1414', f, 0, eyeY - 0.07, front + 0.003, false);
     F.teeth = mesh(rbox(0.05, 0.016, 0.01, 0.004), '#ffffff', f, 0, eyeY - 0.06, front + 0.006, false);
     for (let k = 0; k < 3; k++) F.sweat.push(mesh(sph(0.012, 0.8, 1.3, 0.8), '#8fd3ff', f, 0, 0, 0, false));
+    if (opt && opt.brows) { F.brows.forEach(b => f.remove(b)); F.brows = opt.brows; }
+    if (opt && opt.mouth) for (const m of [F.mouthO, F.teeth]) { m.position.y = opt.mouth.y; m.position.z = opt.mouth.z + 0.012; }
     if (opt) { opt.front = front; const e = rig.eye; faceDetail(F, f, e ? e.z : front, e ? e.y : eyeY, e ? e.x : eyeX, opt); F.eyeY = e ? e.y : eyeY; }
     return F;
   }
@@ -908,7 +910,9 @@ window.Sahne3D = function (opts) {
       const h = mesh(new T.TorusGeometry(0.026, 0.0075, 6, 14, Math.PI), pupilM, f, side * eyeX, eyeY - 0.008, z + 0.004, false);
       h.visible = false; F.happy.push(h);
     }
-    F.brows.forEach((b, i) => { b.scale.set(1.45, 1.9, 1.3); b.material = clay(opt.brow || '#2b2420'); b.position.x = (i ? 1 : -1) * eyeX; b.position.z = z + 0.008; });
+    if (!opt.brows) F.brows.forEach((b, i) => { b.scale.set(1.45, 1.9, 1.3); b.material = clay(opt.brow || '#2b2420'); b.position.x = (i ? 1 : -1) * eyeX; b.position.z = z + 0.008; });
+    F.es = opt.es || 1;
+    if (F.es !== 1) { F.happy.forEach(h => h.scale.setScalar(F.es)); }
     if (opt.nose) F.nose = mesh(sph(0.032, 1, 0.82, 0.85), opt.nose, f, 0, eyeY - 0.045, z + 0.02, false);
     F.cheeks = [-1, 1].map(side => mesh(sph(0.026, 1.15, 0.75, 0.2), cheekM, f, side * (eyeX + 0.03), eyeY - 0.05, z + 0.002, false));
     // açık gülüş: koyu yarım ay + üst dişler + dil
@@ -927,7 +931,7 @@ window.Sahne3D = function (opts) {
       e.visible = !joy && ex !== 'dizzy';
       const sy = blink ? 0.1 : ex === 'strain' ? 0.22 : ex === 'focus' ? 0.75 : ex === 'shock' ? 1.25 : 1;
       const sc = ex === 'shock' ? 1.2 : 1;
-      e.scale.set(sc, sy * sc, 1);
+      e.scale.set(sc * F.es, sy * sc * F.es, F.es);
       // göz bebeği: önce yola (sağa), endişede aşağı, şokta küçülür
       e.userData.pu.position.set(ex === 'worried' ? 0.004 : 0.006, ex === 'worried' ? -0.01 : ex === 'focus' ? -0.004 : 0.002, 0);
       e.userData.pu.scale.setScalar(ex === 'shock' ? 0.7 : 1);
@@ -939,11 +943,68 @@ window.Sahne3D = function (opts) {
     F.brows.forEach((b, i) => {
       const sd = i ? 1 : -1;
       b.rotation.z = (ex === 'worried' || ex === 'shock' ? 0.4 : ex === 'strain' || ex === 'focus' ? -0.35 : ex === 'joy' ? 0.15 : 0) * sd;
-      b.position.y = eyeY + (ex === 'shock' ? 0.07 : ex === 'joy' ? 0.06 + 0.008 * Math.sin(time * 12) : ex === 'worried' ? 0.052 : ex === 'strain' ? 0.036 : 0.045);
+      b.position.y = (b.userData.y0 !== undefined ? b.userData.y0 - 0.045 : eyeY) + (ex === 'shock' ? 0.07 : ex === 'joy' ? 0.06 + 0.008 * Math.sin(time * 12) : ex === 'worried' ? 0.052 : ex === 'strain' ? 0.036 : 0.045);
     });
+  }
+  // Blender'da modellenen klasik Türk amcası (araclar/amca-blender.py): eklem düğümleri torso/head/arm-*,
+  // el uçları, göz/ağız yerleri; bacak, paça ve terlik ayrı parçalar (oyunun bacak hareketi uzatır)
+  // nicemlenmiş (int16) öznitelikleri float'a çevir: dönüşüm uygulanınca kırpılmasın
+  function deq(geo) {
+    for (const k in geo.attributes) {
+      const a = geo.attributes[k]; if (a.array instanceof Float32Array && !a.normalized) continue;
+      const s = a.itemSize, arr = new Float32Array(a.count * s), get = ['getX', 'getY', 'getZ', 'getW'];
+      for (let i = 0; i < a.count; i++) for (let j = 0; j < s; j++) arr[i * s + j] = a[get[j]](i);
+      geo.setAttribute(k, new T.BufferAttribute(arr, s));
+    }
+    return geo;
+  }
+  function centered(node, root) {   // parçayı kökün uzayına taşı, geometriyi merkezle
+    const out = [];
+    root.updateMatrixWorld(true);
+    const inv = new T.Matrix4().copy(root.matrixWorld).invert();
+    node.traverse(m => { if (m.isMesh) { const g = deq(m.geometry.clone()).applyMatrix4(new T.Matrix4().multiplyMatrices(inv, m.matrixWorld)); out.push([g, m.material]); } });
+    return out;
+  }
+  function partGroup(parts) {   // geometri iki bacakta ortak: kaydırma rigAmca'da bir kez yapılır
+    const g = new T.Group();
+    for (const [geo, mt] of parts) { const m = new T.Mesh(geo, mt); m.castShadow = true; m.receiveShadow = true; g.add(m); }
+    A.root.add(g); return g;
+  }
+  function rigAmca() {
+    const o = kitClone('amca'); if (!o) return null;
+    const n = k => o.getObjectByName(k);
+    const b = { torso: n('torso'), head: n('head'), 'arm-left': n('arm-left'), 'arm-right': n('arm-right') };
+    for (const k in b) b[k].userData.q0 = b[k].quaternion.clone();
+    b.head.scale.multiplyScalar(1.22);   // oyunda kafa daha büyük: telefonda yüz okunsun
+    const legs = n('legs'); legs.parent.remove(legs);
+    const root = new T.Group(); root.add(o);
+    o.position.copy(b.torso.position).negate();   // kalça kökte
+    const eL = n('eye-left').position, mo = n('mouth').position;
+    const rig = { o, root, b, hands: { 'arm-left': n('hand-left'), 'arm-right': n('hand-right') }, scale: 1, headMesh: n('head-mesh'), eye: { x: Math.abs(eL.x), y: eL.y, z: eL.z }, mouth: mo.clone(), own: true };
+    // kasket ayrı grup (sevinçte zıplar)
+    const capG = new T.Group(); b.head.add(capG);
+    for (const k of ['cap-crown', 'cap-band', 'cap-brim', 'cap-button']) { const m = n(k); if (m) capG.add(m); }
+    rig.cap = capG;
+    // modelin kaşları: kendi merkezinde döner
+    root.updateMatrixWorld(true);
+    rig.brows = ['brow0', 'brow1'].map(k => {
+      const m = n(k), c = new T.Box3().setFromObject(m).getCenter(new T.Vector3());
+      const pv = new T.Group(); b.head.add(pv); b.head.worldToLocal(c); pv.position.copy(c); pv.updateMatrixWorld(true); pv.attach(m);
+      pv.userData.y0 = pv.position.y; return pv;
+    });
+    // bacak parçaları
+    const nl = k => legs.getObjectByName(k);
+    const th = centered(nl('leg-thigh'), legs), sh = [...centered(nl('leg-shin'), legs), ...centered(nl('leg-hem'), legs)], sl = centered(nl('slipper'), legs);
+    const ctr = parts => { const bb = new T.Box3(); parts.forEach(([g]) => { g.computeBoundingBox(); bb.union(g.boundingBox); }); return bb; };
+    const tb = ctr(th), shb = ctr(centered(nl('leg-shin'), legs));
+    const mv = (parts, c) => parts.forEach(([g]) => g.translate(-c.x, -c.y, -c.z));
+    mv(th, tb.getCenter(new T.Vector3())); mv(sh, shb.getCenter(new T.Vector3())); mv(sl, nl('slipper').position);
+    rig.legParts = { th, sh, sl, len: tb.max.y - tb.min.y };
+    return rig;
   }
   function kitReady() {
     KIT.ready = true;
+    if (KIT.g.amca && useAmca()) return kitReadyCommon();
     // amca: Kenney "mini karakter" (kel, sakallı); sakal griye, gömlek açık maviye
     const s = 1.75;
     const r = A.k = rigKenney('character-male-b', s, [['head-mesh', [[0, 2, 7, 3], [3, 3, 2, 2]]], ['body-mesh', [[7, 2, 1, 1], [0, 2, 3, 3]]]]);
@@ -951,7 +1012,7 @@ window.Sahne3D = function (opts) {
     scene.add(r.root);
     r.b['leg-left'].scale.setScalar(0.001); r.b['leg-right'].scale.setScalar(0.001);   // kısa bacaklar gizli: bacaklar oyunun kendi çizimi
     // kafa malzemesi ayrı: zorlanınca kızarır
-    if (r.headMesh) { r.headMesh.material = r.headMesh.material.clone(); A.kHeadMat = r.headMesh.material; }
+    if (r.headMesh) { r.headMesh.material = r.headMesh.material.clone(); A.kHeadMat = r.headMesh.material; A.kHeadBase = A.kHeadMat.color.clone(); }
     const hb = r.hb, hp = r.b.head.position;
     const top = hb ? hb.max.y - (r.b.torso.position.y + hp.y) : 0.33, front = hb ? hb.max.z - (r.b.torso.position.z + hp.z) : 0.14;
     const wid = hb ? (hb.max.x - hb.min.x) : 0.3, dep = hb ? (hb.max.z - hb.min.z) : 0.28;
@@ -969,6 +1030,28 @@ window.Sahne3D = function (opts) {
     for (const m of [A.torso, A.head, A.uaF, A.faF, A.uaB, A.faB, A.handF, A.handB]) m.visible = false;
     // bacaklar Kenney renginde (kot mavisi)
     A.legs.forEach((L, i) => { const c = i ? '#4f74c8' : '#41609f'; L.th.material = clay(c); L.sh.material = clay(c); });
+    kitReadyCommon(true);
+  }
+  function useAmca() { return true; }
+  function kitReadyCommon(kenney) {
+    if (!kenney) {
+      const r = A.k = rigAmca();
+      r.root.rotation.y = Math.PI / 2;   // yürüme yönü +x
+      scene.add(r.root);
+      if (r.headMesh) { r.headMesh.material = r.headMesh.material.clone(); A.kHeadMat = r.headMesh.material; A.kHeadBase = A.kHeadMat.color.clone(); }
+      A.kTop = r.eye.y + 0.2; A.kFront = r.eye.z;
+      A.kFace = faceKit(r, r.mouth.z, r.eye.y, r.eye.x, { mouthY: r.eye.y - r.mouth.y + 0.012, es: 0.9, brows: r.brows, mouth: r.mouth });
+      A.kCap = r.cap; A.kCapY = 0; A.kJoy = 0;
+      for (const m of [A.torso, A.head, A.uaF, A.faF, A.uaB, A.faB, A.handF, A.handB]) m.visible = false;
+      // bacaklar: modelin pantolon ve terlik parçaları
+      const P = r.legParts;
+      A.legs.forEach(L => {
+        L.th.visible = L.sh.visible = L.ft.visible = false;
+        L.th = partGroup(P.th); L.th.userData.len = P.len;
+        L.sh = partGroup(P.sh); L.sh.userData.len = P.len;
+        L.ft = partGroup(P.sl);
+      });
+    }
     // file poşet: Kenney meyveleri
     A.bag.children.slice(0, 4).forEach(m => m.visible = false);
     kitProp('orange', 0.11, A.bag, -0.04, -0.05, 0.03); kitProp('apple', 0.11, A.bag, 0.05, -0.04, -0.02); kitProp('pear', 0.13, A.bag, 0, 0.02, 0.01); kitProp('orange', 0.1, A.bag, 0.0, -0.11, 0.0);
@@ -1011,7 +1094,7 @@ window.Sahne3D = function (opts) {
       const t = (time * 1.6 + k * 0.33) % 1;
       s.position.set((k - 1) * 0.1, A.kTop * 0.8 - t * 0.15, A.kFront - 0.04);
     });
-    if (A.kHeadMat) A.kHeadMat.color.set('#ffffff').lerp(new T.Color('#ff8f80'), ex === 'strain' ? 0.45 + 0.1 * Math.sin(time * 20) : ex === 'dizzy' ? 0.2 : 0);
+    if (A.kHeadMat) A.kHeadMat.color.copy(A.kHeadBase).lerp(new T.Color('#ff8f80'), ex === 'strain' ? 0.45 + 0.1 * Math.sin(time * 20) : ex === 'dizzy' ? 0.2 : 0);
     // poşet ve tespih Kenney ellerine
     r.hands['arm-right'].getWorldPosition(KP);
     const b = S.bag || { x: p.handF.x, y: p.handF.y - 0.24 };
@@ -1148,6 +1231,6 @@ window.Sahne3D = function (opts) {
   }
   const legs = () => A.legs.map(L => L.ft).map(m => ({ x: m.position.x, y: m.position.y, z: m.position.z }));
   kitLoad();
-  return { dbgHaz: () => [...hazObjs].map(([h, o]) => { const b = new T.Box3().setFromObject(o.grp); return [h.type, h.x.toFixed(2), b.min.toArray().map(v => v.toFixed(2)).join(','), b.max.toArray().map(v => v.toFixed(2)).join(','), o.cat ? o.cat.children.length : '-']; }), kitReady: () => KIT.ready, cam: o => { Object.assign(CAM, o || {}); resize(W, H); return CAM; }, info: () => ({ geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }), render, project, resize, isLow: () => low, setLow, inkOn: () => !!ink, legs, keeperZ: SHOP_Z + 0.55, tilesVisible: () => tiles.visible && !tiles.frustumCulled };
+  return { dbgLegs: () => A.legs.map(L => [L.th, L.sh, L.ft].map(o => { const b = new T.Box3().setFromObject(o); return [b.min.toArray().map(v => +v.toFixed(2)), b.max.toArray().map(v => +v.toFixed(2)), o.children.length, +o.scale.y.toFixed(2), +o.rotation.z.toFixed(2)]; })).concat([[A.k.legParts.len]]), dbgHaz: () => [...hazObjs].map(([h, o]) => { const b = new T.Box3().setFromObject(o.grp); return [h.type, h.x.toFixed(2), b.min.toArray().map(v => v.toFixed(2)).join(','), b.max.toArray().map(v => v.toFixed(2)).join(','), o.cat ? o.cat.children.length : '-']; }), kitReady: () => KIT.ready, cam: o => { Object.assign(CAM, o || {}); resize(W, H); return CAM; }, info: () => ({ geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }), render, project, resize, isLow: () => low, setLow, inkOn: () => !!ink, legs, keeperZ: SHOP_Z + 0.55, tilesVisible: () => tiles.visible && !tiles.frustumCulled };
 };
 })();
