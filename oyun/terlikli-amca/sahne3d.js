@@ -590,6 +590,31 @@ window.Sahne3D = function (opts) {
     }
     return o;
   }
+  // ---------- Simitler (toplanabilir) ----------
+  const coinObjs = new Map();
+  const simitMat = toon('#c98a3e', { roughness: 0.55, emissive: new T.Color('#3a2000'), emissiveIntensity: 0.35 });
+  const susamMat = toon('#fff1cc', { roughness: 0.6 });
+  function buildCoin() {
+    const g = new T.Group(); curCls = FGF;
+    const ring = mesh(G('simit', () => new T.TorusGeometry(0.085, 0.034, 12, 28)), simitMat, g);
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + 0.2; const sd = mesh(G('susam', () => new T.SphereGeometry(0.008, 6, 4)), susamMat, ring, Math.cos(a) * 0.085, Math.sin(a) * 0.085, 0.03, false); sd.scale.set(1, 0.6, 0.6); sd.rotation.z = a; }
+    mesh(G('simitGolge', () => new T.CircleGeometry(0.09, 16)), new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.18, depthWrite: false }), g, 0, -0.17, 0, false).rotation.x = -Math.PI / 2;
+    g.userData.ring = ring;
+    scene.add(g); return g;
+  }
+  function updateCoins(camX, time) {
+    const keep = new Set();
+    for (const c of S.coins || []) {
+      if (c.x > camX + 11 || c.x < camX - 9) continue;
+      if (c.got && c.t > 0.5) continue;
+      keep.add(c);
+      let o = coinObjs.get(c); if (!o) { o = buildCoin(); coinObjs.set(c, o); }
+      if (c.got) { const t = c.t; o.position.set(c.x, 0.2 + t * 1.6, 0); o.scale.setScalar(Math.max(0.01, 1 + t * 0.6 - t * t * 4)); o.userData.ring.rotation.y = time * 14; }
+      else { o.position.set(c.x, 0.2 + Math.sin(time * 3 + c.x) * 0.03, 0); o.scale.setScalar(1); o.userData.ring.rotation.y = time * 2.2 + c.x; }
+    }
+    for (const [c, o] of coinObjs) if (!keep.has(c)) { scene.remove(o); coinObjs.delete(c); }
+  }
+
   function updateHazards(camX, time, frontX, playing) {
     const keep = new Set();
     warnMat.opacity = 0.35 + 0.3 * Math.sin(time * 6);
@@ -1033,6 +1058,38 @@ window.Sahne3D = function (opts) {
     kitReadyCommon(true);
   }
   function useAmca() { return true; }
+  // kostüm: modeldeki malzemeleri ada göre boyar; fes ayrı şekil
+  let costumeWant = null;
+  function costume(c) {
+    costumeWant = c;
+    const r = A.k; if (!r || !r.own) return;
+    const set = (names, cols, metal) => r.o.traverse(m => {
+      if (!m.isMesh || !m.material) return;
+      const i = names.indexOf(m.material.name); if (i < 0) return;
+      if (!m.userData.ownMat) { m.material = m.material.clone(); m.userData.ownMat = true; }
+      m.material.color.set(cols[Math.min(i, cols.length - 1)]);
+      m.material.metalness = metal ? 0.65 : 0; m.material.roughness = metal ? 0.3 : (m.userData.r0 ?? (m.userData.r0 = m.material.roughness));
+    });
+    // bacak parçaları ayrı gruplarda (iki bacak ortak malzeme)
+    const setLegs = (names, cols, metal) => A.legs.forEach(L => L.ft.traverse(m => {
+      if (!m.isMesh) return; const i = names.indexOf(m.material.name); if (i < 0) return;
+      m.material.color.set(cols[Math.min(i, cols.length - 1)]); m.material.metalness = metal ? 0.65 : 0; m.material.roughness = metal ? 0.3 : 0.55;
+    }));
+    set(['kasket', 'kasket-koyu'], c.kasket.renk);
+    set(['yelek', 'yelek-kenar'], c.yelek.renk);
+    setLegs(['deri', 'deri-koyu'], c.terlik.renk, c.terlik.metal);
+    const fes = c.kasket.id === 'fes';
+    if (fes && !r.fes) {
+      r.fes = new T.Group(); r.cap.add(r.fes);
+      const fm = toon('#c0272d', { roughness: 0.8 });
+      const body = new T.Mesh(new T.CylinderGeometry(0.115, 0.15, 0.2, 28), fm); body.position.set(0, 0.36, 0.0); body.castShadow = true; r.fes.add(body);
+      const top = new T.Mesh(new T.CircleGeometry(0.115, 28), fm); top.rotation.x = -Math.PI / 2; top.position.set(0, 0.461, 0); r.fes.add(top);
+      const ip = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, 0.13, 6), toon('#1c1c1c')); ip.position.set(0.07, 0.42, -0.06); ip.rotation.z = 0.6; r.fes.add(ip);
+      const pus = new T.Mesh(new T.ConeGeometry(0.025, 0.08, 10), toon('#1c1c1c')); pus.position.set(0.11, 0.35, -0.08); r.fes.add(pus);
+    }
+    if (r.fes) r.fes.visible = fes;
+    r.cap.children.forEach(m => { if (m !== r.fes) m.visible = !fes; });
+  }
   function kitReadyCommon(kenney) {
     if (!kenney) {
       const r = A.k = rigAmca();
@@ -1042,6 +1099,7 @@ window.Sahne3D = function (opts) {
       A.kTop = r.eye.y + 0.2; A.kFront = r.eye.z;
       A.kFace = faceKit(r, r.mouth.z, r.eye.y, r.eye.x, { mouthY: r.eye.y - r.mouth.y + 0.012, es: 0.9, brows: r.brows, mouth: r.mouth });
       A.kCap = r.cap; A.kCapY = 0; A.kJoy = 0;
+      setTimeout(() => costumeWant && costume(costumeWant), 0);
       for (const m of [A.torso, A.head, A.uaF, A.faF, A.uaB, A.faB, A.handF, A.handB]) m.visible = false;
       // bacaklar: modelin pantolon ve terlik parçaları
       const P = r.legParts;
@@ -1216,14 +1274,24 @@ window.Sahne3D = function (opts) {
     const amcaX = pose.hip.x;
     updateShops(camX, time, amcaX);
     updateHazards(camX, time, v.front, S.mode === 'play');
+    updateCoins(camX, time);
     updateAmca(pose, ex, time);
     updateParticles();
     const sx = shake ? (Math.random() - 0.5) * shake * 0.08 : 0, sy = shake ? (Math.random() - 0.5) * shake * 0.08 : 0;
-    camera.position.set(camX + CAM.ahead + sx, CAM.up + sy, CAM.side);
-    camera.lookAt(camX + CAM.lookAhead, CAM.lookUp, CAM.lookZ);
+    // menüde amcaya yakın vitrin kamerası (kostüm ekranı açıkken amca üst yarıda); oyunda yumuşakça oyun açısına geçer
+    const mt = S.mode === 'menu' ? 1 : 0;
+    menuK += (mt - menuK) * Math.min(1, (dt || 1 / 60) * 2.5);
+    ekranK += ((S.ekran ? 1 : 0) - ekranK) * Math.min(1, (dt || 1 / 60) * 5);
+    const M = { ahead: 4.6 + 0.9 * ekranK, up: 1.3 + 0.3 * ekranK, side: 0.6, lookAhead: 0.1, lookUp: 1.3 - 1.0 * ekranK, lookZ: 0, fov: 34 };
+    const c = {}; for (const k in M) c[k] = CAM[k] + (M[k] - CAM[k]) * menuK;
+    const fv = W / H < 0.75 ? c.fov + (0.75 - W / H) * 40 : c.fov;
+    if (Math.abs(fv - camera.fov) > 0.01) { camera.fov = fv; camera.updateProjectionMatrix(); }
+    camera.position.set(camX + c.ahead + sx, c.up + sy, c.side);
+    camera.lookAt(camX + c.lookAhead, c.lookUp, c.lookZ);
     sun.position.set(camX + 5, 9, 5); sun.target.position.set(camX + 0.5, 0, -0.5);
     if (ink) ink.render(); else renderer.render(scene, camera);
   }
+  let menuK = 1, ekranK = 0;
   const pv = new T.Vector3();
   function project(x, y, z = 0) {
     pv.set(x, y, z).project(camera);
@@ -1231,6 +1299,6 @@ window.Sahne3D = function (opts) {
   }
   const legs = () => A.legs.map(L => L.ft).map(m => ({ x: m.position.x, y: m.position.y, z: m.position.z }));
   kitLoad();
-  return { dbgLegs: () => A.legs.map(L => [L.th, L.sh, L.ft].map(o => { const b = new T.Box3().setFromObject(o); return [b.min.toArray().map(v => +v.toFixed(2)), b.max.toArray().map(v => +v.toFixed(2)), o.children.length, +o.scale.y.toFixed(2), +o.rotation.z.toFixed(2)]; })).concat([[A.k.legParts.len]]), dbgHaz: () => [...hazObjs].map(([h, o]) => { const b = new T.Box3().setFromObject(o.grp); return [h.type, h.x.toFixed(2), b.min.toArray().map(v => v.toFixed(2)).join(','), b.max.toArray().map(v => v.toFixed(2)).join(','), o.cat ? o.cat.children.length : '-']; }), kitReady: () => KIT.ready, cam: o => { Object.assign(CAM, o || {}); resize(W, H); return CAM; }, info: () => ({ geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }), render, project, resize, isLow: () => low, setLow, inkOn: () => !!ink, legs, keeperZ: SHOP_Z + 0.55, tilesVisible: () => tiles.visible && !tiles.frustumCulled };
+  return { dbgLegs: () => A.legs.map(L => [L.th, L.sh, L.ft].map(o => { const b = new T.Box3().setFromObject(o); return [b.min.toArray().map(v => +v.toFixed(2)), b.max.toArray().map(v => +v.toFixed(2)), o.children.length, +o.scale.y.toFixed(2), +o.rotation.z.toFixed(2)]; })).concat([[A.k.legParts.len]]), dbgHaz: () => [...hazObjs].map(([h, o]) => { const b = new T.Box3().setFromObject(o.grp); return [h.type, h.x.toFixed(2), b.min.toArray().map(v => v.toFixed(2)).join(','), b.max.toArray().map(v => v.toFixed(2)).join(','), o.cat ? o.cat.children.length : '-']; }), kitReady: () => KIT.ready, cam: o => { Object.assign(CAM, o || {}); resize(W, H); return CAM; }, costume, info: () => ({ geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }), render, project, resize, isLow: () => low, setLow, inkOn: () => !!ink, legs, keeperZ: SHOP_Z + 0.55, tilesVisible: () => tiles.visible && !tiles.frustumCulled };
 };
 })();

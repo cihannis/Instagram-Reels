@@ -266,6 +266,63 @@ await test('esnaf selam verince amca sevinir ve cevap verir', async page => {
   if (t.mode === 'play') assert(t.joy === 0 && !t.joySay, 'sevinç birkaç saniyede biter');
 });
 
+await test('simit: üstüne basınca toplanır, bitişte cüzdana eklenir', async page => {
+  await startPlay(page, 77);
+  const r = await G(page, `(() => {
+    const hazAt = x => g.hazards().find(h => Math.min(x + 0.12, h.x + h.w) - Math.max(x - 0.12, h.x) > 0.04);
+    for (let i = 0; i < 40 && g.state().mode === 'play' && g.runSimit() < 2; i++) { const s = g.state();
+      const c = g.coins().find(c => !c.got && c.x > s.front + 0.3 && c.x < s.front + 1.0 && !hazAt(c.x));
+      let d = c ? c.x - s.front : 0.8; if (!c) while (d > 0.25 && (hazAt(s.front + d) || hazAt(s.front + d + 0.06) || hazAt(s.front + d - 0.06))) d -= 0.02;
+      g.press(); let n = 0; while (g.state().holding && g.state().reach < d && n++ < 400) g.tick(1/120); g.release(); g.tick(0.5); }
+    return { run: g.runSimit(), coins: g.coins().length, mode: g.state().mode };
+  })()`);
+  assert(r.coins > 0, 'yolda simit olmalı');
+  assert(r.run >= 1, 'simit toplanmalı: ' + JSON.stringify(r));
+  const once = (await G(page, 'g.kayit()')).simit;
+  await G(page, 'g.press()'); await G(page, 'g.tick(2.5)'); await G(page, 'g.tick(3)');
+  const st = await G(page, 'g.state()'); assert(st.mode === 'over', 'düşmeli: ' + st.mode);
+  const sonra = (await G(page, 'g.kayit()')).simit;
+  assert(sonra >= once + r.run, 'cüzdana eklenmeli: ' + once + ' → ' + sonra);
+  const kalici = await page.evaluate(() => JSON.parse(localStorage.getItem('terlikliAmca.kayit')).simit);
+  assert(kalici === sonra, 'kayıt kalıcı olmalı');
+});
+
+await test('kostüm: simit yetmezse alınamaz, yeterse alınır ve giyilir', async page => {
+  await page.waitForFunction(() => window.__game.kit(), null, { timeout: 30000 });
+  await G(page, 'g.manual(true, true)');
+  await G(page, 'g.setSimit(20)');
+  const W = 390, H = 844;
+  assert(await G(page, 'g.tap(a[0], a[1])', 100, H - 190), 'KOSTÜM düğmesi');
+  assert(await G(page, 'g.ekran()') === 'kostum', 'kostüm ekranı açılmalı');
+  // fes 150 simit: yetmez
+  const fesY = await G(page, `(() => { g.tap(70, 356); for (let y = 392; y < 760; y += 4) { g.tap(300, y); if (g.kayit().giy.kasket === 'fes') return y; } return -1; })()`);
+  assert(fesY < 0 && (await G(page, 'g.kayit()')).giy.kasket !== 'fes', 'simit yetmeden fes giyilmemeli');
+  await G(page, 'g.setSimit(500)');
+  const k = await G(page, `(() => { g.tap(70, 356); for (let y = 392; y < 760; y += 4) { g.tap(300, y); if (g.kayit().giy.kasket === 'fes') return g.kayit(); } return g.kayit(); })()`);
+  assert(k.giy.kasket === 'fes' && k.sahip.kasket.includes('fes'), 'fes alınıp giyilmeli: ' + JSON.stringify(k.giy));
+  assert(k.simit <= 500 - 150, 'fiyat düşülmeli: ' + k.simit);
+  await G(page, 'g.draw(1/60)');
+});
+
+await test('günlük görevler: 3 görev, ilerler, bitince ödül verir', async page => {
+  await page.waitForFunction(() => window.__game.kit(), null, { timeout: 30000 });
+  const k = await G(page, 'g.kayit()');
+  assert(k.gorev && k.gorev.list.length === 3, '3 görev olmalı');
+  assert(new Set(k.gorev.list.map(x => x.t)).size === 3, 'görevler farklı türde olmalı');
+  // oyun görevi: başlatınca ilerler
+  await page.touchscreen.tap(195, 420);
+  const k2 = await G(page, 'g.kayit()');
+  const o = k2.gorev.list.find(x => x.t === 'oyun');
+  if (o) assert(o.ilerleme >= 1, 'oyna görevi ilerlemeli');
+  // adım görevi her inişte ilerler
+  await G(page, 'g.manual(true)'); await G(page, 'g.reset(5)');
+  const once = await G(page, 'g.kayit()');
+  for (let i = 0; i < 3; i++) await safeStep(page);
+  const sonra = await G(page, 'g.kayit()');
+  const a1 = once.gorev.list.find(x => x.t === 'adim'), a2 = sonra.gorev.list.find(x => x.t === 'adim');
+  if (a1) assert(a2.ilerleme > a1.ilerleme || a2.bitti, 'adım görevi ilerlemeli');
+});
+
 await test('dükkân önünde düşünce esnaf tepki verir ve bitiş ekranında anılır', async page => {
   await startPlay(page, 7);
   const first = (await G(page, 'g.shops()'))[0];
