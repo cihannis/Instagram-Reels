@@ -167,6 +167,53 @@ await test('tehlikeye basınca düşer', async page => {
   throw new Error('test edilecek tehlike bulunamadı');
 });
 
+await test('yeni engeller (ıslak zemin, top, güvercin) düşürür; ileri mesafede çıkarlar', async page => {
+  for (const type of ['islak', 'top', 'guvercin']) {
+    await startPlay(page, 7);
+    await G(page, 'g.jump(160)');
+    const s = await G(page, 'g.state()');
+    await G(page, 'g.setHazards([{ x: a[0], w: 0.5, type: a[1] }])', s.front + 0.55, type);
+    const r = 0.8 - 0.1;
+    await G(page, 'g.press()');
+    await G(page, 'g.tick(a[0])', (r - 0.10) / s.speed);
+    await G(page, 'g.release()');
+    for (let k = 0; k < 30; k++) { await G(page, 'g.tick(1/60)'); await G(page, 'g.draw(1/60)'); }
+    const s2 = await G(page, 'g.state()');
+    assert(s2.mode === 'fall' || s2.mode === 'over', type + ': düşmedi ' + s2.mode);
+    assert(s2.reason === type, 'sebep ' + type + ' olmalı: ' + s2.reason);
+  }
+  // 60 m sonrası üretilen engeller arasında yeni türler de var
+  await startPlay(page, 3);
+  await G(page, 'g.jump(80)');
+  const types = new Set((await G(page, 'g.hazards()')).map(h => h.type));
+  for (let k = 0; k < 6; k++) { await G(page, 'g.jump(a[0])', 90 + k * 25); for (const h of await G(page, 'g.hazards()')) types.add(h.type); }
+  for (const t of ['islak', 'top', 'guvercin']) assert(types.has(t), t + ' hiç çıkmadı: ' + [...types]);
+});
+
+await test('reklam izle, devam et: düştüğü yerden sürer, oyun başına bir kez', async page => {
+  await startPlay(page, 7);
+  for (let i = 0; i < 40 && (await G(page, 'g.state()')).dist < 8; i++) await safeStep(page);
+  const d0 = (await G(page, 'g.state()')).dist;
+  const simit0 = (await G(page, 'g.kayit()')).simit;
+  await G(page, 'g.press()'); await G(page, 'g.tick(3)');
+  for (let k = 0; k < 4; k++) { await G(page, 'g.tick(1)'); await G(page, 'g.draw(1/60)'); }
+  let dv = await G(page, 'g.devam()');
+  assert(dv.mode === 'over' && dv.var && dv.kutu, 'devam düğmesi yok: ' + JSON.stringify(dv));
+  const simit1 = (await G(page, 'g.kayit()')).simit;
+  await page.touchscreen.tap(dv.kutu.x + dv.kutu.w / 2, dv.kutu.y + dv.kutu.h / 2);
+  assert((await G(page, 'g.devam()')).reklam, 'reklam açılmadı');
+  for (let k = 0; k < 30; k++) await G(page, 'g.tick(0.1)');
+  const s = await G(page, 'g.state()');
+  assert(s.mode === 'play', 'devam etmedi: ' + s.mode);
+  assert(Math.abs(s.dist - d0) < 1.5, 'yer değişti: ' + d0 + ' → ' + s.dist);
+  await G(page, 'g.press()'); await G(page, 'g.tick(3)');
+  for (let k = 0; k < 4; k++) { await G(page, 'g.tick(1)'); await G(page, 'g.draw(1/60)'); }
+  dv = await G(page, 'g.devam()');
+  assert(dv.mode === 'over' && !dv.var && !dv.kutu, 'ikinci kez devam olmamalı');
+  const simit2 = (await G(page, 'g.kayit()')).simit;
+  assert(simit2 === simit1 && simit1 >= simit0, 'simit iki kez eklendi: ' + [simit0, simit1, simit2]);
+});
+
 await test('çok uzun tutunca split', async page => {
   await startPlay(page, 7);
   await G(page, 'g.press()');

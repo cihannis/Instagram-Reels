@@ -22,17 +22,30 @@ window.Sahne3D = function (opts) {
   renderer.toneMappingExposure = 1.05;
 
   const scene = new T.Scene();
-  {
-    const c = document.createElement('canvas'); c.width = 4; c.height = 256;
-    const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256);
-    gr.addColorStop(0, '#7cc6ee'); gr.addColorStop(0.6, '#cfeefa'); gr.addColorStop(1, '#fff1cf');
-    x.fillStyle = gr; x.fillRect(0, 0, 4, 256);
-    const tx = new T.CanvasTexture(c); tx.colorSpace = T.SRGBColorSpace; scene.background = tx;
+  const skyCv = document.createElement('canvas'); skyCv.width = 4; skyCv.height = 256;
+  const skyTx = new T.CanvasTexture(skyCv); skyTx.colorSpace = T.SRGBColorSpace; scene.background = skyTx;
+  function paintSky(a, b, c) {
+    const x = skyCv.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, a); gr.addColorStop(0.6, b); gr.addColorStop(1, c);
+    x.fillStyle = gr; x.fillRect(0, 0, 4, 256); skyTx.needsUpdate = true;
   }
+  paintSky('#7cc6ee', '#cfeefa', '#fff1cf');
+  // ---------- Mahalleler (her MAH_L metrede: 0 çarşı, 1 sahil, 2 pazar) ve gün saati (sabah → gece) ----------
+  const MAH_L = 100;
+  const mahalle = x => Math.floor(Math.max(0, x) / MAH_L) % 3;
+  // [mesafe, gök üst, orta, alt, yarımküre gök, yer, şiddet, güneş rengi, şiddet]
+  const GUN = [
+    [0, '#7cc6ee', '#cfeefa', '#fff1cf', '#dcefff', '#9a7b5a', 1.1, '#fff0d8', 2.6],
+    [140, '#56aef0', '#bde4fa', '#f2f8ff', '#e8f5ff', '#9a7b5a', 1.15, '#ffffff', 2.8],
+    [260, '#5a76b8', '#f2a46e', '#ffd18a', '#ffd9b4', '#8a5a4a', 0.95, '#ffb06a', 2.3],
+    [360, '#121a3a', '#2b3566', '#5b4a7a', '#7d8cd0', '#3a3046', 0.75, '#a9bcff', 1.1]
+  ];
+  const gunRenk = GUN.map(k => [1, 2, 3, 4, 5, 7].map(i => new T.Color(k[i])));
+  const geceAt = x => Math.min(1, Math.max(0, (x - 270) / 80));
   // önden 3/4 perspektif kamera: amca kameraya doğru yürür, yüzü görünür; önündeki yol ekranın altında
   const CAM = { fov: 38, ahead: 6.2, side: 1.25, up: 2.9, lookAhead: 1.9, lookUp: 0.55, lookZ: -0.1 };
   const camera = new T.PerspectiveCamera(CAM.fov, 1, 0.1, 90);
-  scene.add(new T.HemisphereLight(0xdcefff, 0x9a7b5a, 1.1));
+  const hemi = new T.HemisphereLight(0xdcefff, 0x9a7b5a, 1.1); scene.add(hemi);
   const sun = new T.DirectionalLight(0xfff0d8, 2.6);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -6, right: 8, top: 7, bottom: -5, near: 0.5, far: 34 });
@@ -105,7 +118,8 @@ window.Sahne3D = function (opts) {
   const tiles = tag(new T.InstancedMesh(rbox(0.48, 0.12, 0.4, 0.035, 3), clay('#ffffff'), TILE_N * 3));
   tiles.receiveShadow = true; scene.add(tiles);
   tiles.frustumCulled = false;   // örnekler kamerayla kayıyor; ilk sınır küresi eskir ve taşlar kaybolur
-  const TILE_COLS = ['#dcd3c2', '#d2c8b5', '#e4dccd', '#d6ccb9'].map(c => new T.Color(c));
+  const TILE_SETS = [['#dcd3c2', '#d2c8b5', '#e4dccd', '#d6ccb9'], ['#eceae4', '#dfe3e6', '#f4f2ec', '#d5dde2'], ['#cfa98d', '#c39c80', '#d9b69c', '#b98f75']]
+    .map(a => a.map(c => new T.Color(c)));
   let tileBase = null;
   const mtx = new T.Matrix4();
   function updateTiles(camX) {
@@ -115,7 +129,7 @@ window.Sahne3D = function (opts) {
     for (let i = 0; i < TILE_N; i++) for (let r = 0; r < 3; r++) {
       mtx.makeTranslation((base + i) * 0.5 + (r % 2) * 0.25, -0.06, TILE_ROWS[r]);
       tiles.setMatrixAt(n, mtx);
-      tiles.setColorAt(n, TILE_COLS[Math.floor(hash(base + i, r) * 4)]); n++;
+      tiles.setColorAt(n, TILE_SETS[mahalle((base + i) * 0.5)][Math.floor(hash(base + i, r) * 4)]); n++;
     }
     tiles.instanceMatrix.needsUpdate = true; tiles.instanceColor.needsUpdate = true;
   }
@@ -146,6 +160,23 @@ window.Sahne3D = function (opts) {
   const skyline = new T.Group(); scene.add(skyline);
   curCls = BG;
   const skySegs = [0, 1, 2].map(k => { const m = mesh(share(skylineSeg(k + 1)), vcMatSky, skyline, 0, 0, -13, false); m.receiveShadow = false; return m; });
+  const sea = new T.Group(); scene.add(sea);
+  {
+    const M = Merger();
+    M.add(new T.BoxGeometry(60, 2.2, 0.2), '#3f8fc6', 0, 1.1, 0);
+    M.add(new T.BoxGeometry(60, 0.08, 0.22), '#bfe4f5', 0, 2.2, 0);
+    for (let k = 0; k < 2; k++) {                                   // vapurlar
+      const x = -6 + k * 13;
+      M.add(new T.BoxGeometry(2.6, 0.45, 0.3), '#ffffff', x, 2.45, 0.05);
+      M.add(new T.BoxGeometry(1.6, 0.35, 0.3), '#f3f3f3', x - 0.2, 2.85, 0.05);
+      M.add(new T.BoxGeometry(2.6, 0.12, 0.32), '#2b3f63', x, 2.24, 0.06);
+      M.add(new T.CylinderGeometry(0.13, 0.15, 0.5, 10), '#d94f3d', x + 0.3, 3.2, 0.05);
+      for (let w = 0; w < 5; w++) M.add(new T.BoxGeometry(0.16, 0.12, 0.1), '#2b3f63', x - 0.9 + w * 0.32, 2.85, 0.2);
+    }
+    for (let k = 0; k < 6; k++) M.add(new T.ConeGeometry(0.5, 0.25, 4), '#e8eef2', -24 + k * 9, 2.1, 0.12);   // martı yok: köpük tepecikleri
+    curCls = BG; const m = mesh(M.build(), vcMatSky, sea, 0, 0, -11.5, false); m.receiveShadow = false;
+  }
+  let sahilK = 0;
   const clouds = new T.Group(); scene.add(clouds);
   const cloudSegs = [0, 1, 2].map(k => {
     const M = Merger();
@@ -156,6 +187,9 @@ window.Sahne3D = function (opts) {
     const m = mesh(share(M.build()), vcMatSky, clouds, 0, 0, -18, false); m.receiveShadow = false; return m;
   });
   function updateSky(camX, time) {
+    sahilK += ((mahalle(camX - 2) === 1 ? 1 : 0) - sahilK) * Math.min(1, frameDt * 1.5);
+    sea.position.set(camX, -2.6 * (1 - sahilK), 0); sea.visible = sahilK > 0.01;
+    skyline.position.y = -4.5 * sahilK;
     const place = (segs, k) => { const lx = camX * k, off = ((lx % SKY_L) + SKY_L) % SKY_L; segs.forEach((m, i) => { m.position.x = camX - off + (i - 1) * SKY_L; }); };
     place(skySegs, 0.55); place(cloudSegs, 0.8 - 0.02 * 0);
     clouds.position.x = -(time * 0.15) % SKY_L;
@@ -186,22 +220,26 @@ window.Sahne3D = function (opts) {
   const shade = (hex, k) => '#' + new T.Color(hex).multiplyScalar(k).getHexString();
   const HOUSE_COLS = ['#f2b880', '#f0d78c', '#a7c4a0', '#f2a7a2', '#cbb9dc', '#e8dcc6', '#9fc5d8'];
   const SHUTTER_COLS = ['#3f7d5a', '#2f5d8a', '#8a4b2a', '#5b6f3a'];
+  const MAH_HOUSE = [HOUSE_COLS, ['#f6f3ec', '#e6eff5', '#f4ecdc', '#dce9f2', '#ffffff'], ['#eab56f', '#d98e5f', '#f1c98a', '#c97b5a', '#e7a96a', '#f2d28c']];
+  const MAH_SHUT = [SHUTTER_COLS, ['#2f6fb0', '#1f5f8a', '#3a8fbf'], ['#6b4226', '#3f7d5a', '#8a4b2a']];
+  const litMat = new T.MeshBasicMaterial({ vertexColors: true });
   const houseDefs = []; const houseObjs = new Map();
   function houseDef(i) {
     while (houseDefs.length <= i) {
       const k = houseDefs.length, prev = houseDefs[k - 1];
       const x = prev ? prev.x + prev.w + 0.05 : -10;
       const up = hash(k, 2) > 0.7 ? 2 : 1;   // üst kat sayısı (zemin kat dükkân/kapı)
-      houseDefs.push({ i: k, x, w: 2.4 + hash(k, 1) * 1.2, up, h: 2.95 + up * 1.4, col: HOUSE_COLS[Math.floor(hash(k, 3) * HOUSE_COLS.length)],
+      const m = mahalle(x + 1.5), HC = MAH_HOUSE[m], SC = MAH_SHUT[m];
+      houseDefs.push({ i: k, x, m, w: 2.4 + hash(k, 1) * 1.2, up, h: 2.95 + up * 1.4, col: HC[Math.floor(hash(k, 3) * HC.length)],
         pitched: hash(k, 4) > 0.4, balcony: hash(k, 5) > 0.45, laundry: hash(k, 6) > 0.65, shutters: hash(k, 7) > 0.35,
-        shutCol: SHUTTER_COLS[Math.floor(hash(k, 8) * SHUTTER_COLS.length)], prop: hash(k, 10) });
+        shutCol: SC[Math.floor(hash(k, 8) * SC.length)], prop: hash(k, 10), gece: geceAt(x) });
     }
     return houseDefs[i];
   }
   function buildHouse(d) {
     curCls = BG;
     const g = new T.Group(); g.position.set(d.x + d.w / 2, 0, -2.75); scene.add(g);
-    const M = Merger(), F = 0.6;   // F: cephe önü (yerel z)
+    const M = Merger(), L = Merger(), F = 0.6;   // F: cephe önü (yerel z); L: ışıklı camlar (gece parlar)
     const cream = '#fbf1dc', dark = shade(d.col, 0.78);
     M.add(rbox(d.w, d.h, 1.2, 0.08), d.col, 0, d.h / 2, 0);
     M.add(rbox(d.w + 0.02, 0.4, 1.24, 0.04), dark, 0, 0.2, 0);                       // kaide
@@ -225,9 +263,9 @@ window.Sahne3D = function (opts) {
           continue;
         }
       }
-      const lit = r > 0.72;
+      const lit = r > 0.72 - 0.42 * d.gece;
       M.add(rbox(0.7, 0.88, 0.08, 0.03), cream, wx, wy, F);                                   // pencere kasası
-      M.add(rbox(0.54, 0.72, 0.06, 0.02), lit ? '#ffe08a' : '#4f6f8f', wx, wy, F + 0.03);    // cam
+      (lit ? L : M).add(rbox(0.54, 0.72, 0.06, 0.02), lit ? '#ffe08a' : '#4f6f8f', wx, wy, F + 0.03);    // cam
       M.add(rbox(0.04, 0.72, 0.04, 0.01), cream, wx, wy, F + 0.06);                          // kayıt
       M.add(rbox(0.54, 0.04, 0.04, 0.01), cream, wx, wy + 0.08, F + 0.06);
       if (!lit) M.add(rbox(0.1, 0.36, 0.02, 0.01), '#8fb3cf', wx - 0.14, wy + 0.08, F + 0.06, 0, 0, -0.5);   // cam parıltısı
@@ -258,7 +296,17 @@ window.Sahne3D = function (opts) {
       const cl = ['#e63946', '#f1faee', '#457b9d', '#ffb703'];
       for (let k = 0; k < 4; k++) M.add(rbox(0.26, 0.32, 0.03, 0.01), cl[(k + d.i) % 4], -d.w / 2 + 0.4 + k * (d.w - 0.8) / 3, y - 0.18, F + 0.15);
     }
+    if (d.m === 2) {                                                                        // pazar: renkli bayrak dizisi
+      const n = Math.round(d.w / 0.28), bc = ['#e63946', '#ffd166', '#2a9d8f', '#457b9d', '#f4a261'];
+      M.add(cap(0.008, d.w - 0.1), '#555', 0, 2.62, F + 0.22, 0, 0, Math.PI / 2);
+      for (let k = 0; k < n; k++) M.add(G('bayrak', () => new T.ConeGeometry(0.08, 0.17, 3)), bc[(k + d.i) % 5], -d.w / 2 + 0.14 + k * (d.w - 0.28) / Math.max(1, n - 1), 2.52, F + 0.22, Math.PI, 0, 0);
+    }
+    if (d.m === 1 && !d.laundry) {                                                          // sahil: can simidi
+      M.add(G('cansimidi', () => new T.TorusGeometry(0.17, 0.055, 10, 24)), '#e63946', d.w * 0.32, 1.55, F + 0.06);
+      for (let k = 0; k < 4; k++) M.add(rbox(0.07, 0.12, 0.13, 0.02), '#ffffff', d.w * 0.32 + Math.cos(k * Math.PI / 2 + 0.78) * 0.17, 1.55 + Math.sin(k * Math.PI / 2 + 0.78) * 0.17, F + 0.06, 0, 0, k * Math.PI / 2 + 0.78);
+    }
     const body = mesh(M.build(), vcMat, g, 0, 0, 0);
+    { const lg = L.build(); if (lg.attributes.position.count) mesh(lg, litMat, g, 0, 0, 0, false); else lg.dispose(); }
     if (d.pitched) {
       const sh = new T.Shape(); sh.moveTo(-d.w / 2 - 0.2, 0); sh.lineTo(d.w / 2 + 0.2, 0); sh.lineTo(0, 0.8); sh.closePath();
       const geo = new T.ExtrudeGeometry(sh, { depth: 1.4, bevelEnabled: false });
@@ -273,7 +321,14 @@ window.Sahne3D = function (opts) {
     const px = d.w * 0.1;
     if (!shopAt(px)) {
       const P2 = Merger(), z = 0.95;   // bina duvarının dibi
-      if (d.prop < 0.45) {
+      if (d.m === 2 && d.prop >= 0.45) {                                                    // pazar: meyve kasaları
+        const fr = ['#e63946', '#f4a261', '#8cc152', '#ffd166'];
+        for (let c = 0; c < 2; c++) {
+          const cx = px - 0.25 + c * 0.5;
+          P2.add(rbox(0.44, 0.26, 0.34, 0.02), '#b98a52', cx, 0.13, z);
+          for (let a = 0; a < 3; a++) for (let b = 0; b < 2; b++) P2.add(sph(0.065), fr[(c * 2 + d.i) % 4], cx - 0.13 + a * 0.13, 0.3, z - 0.07 + b * 0.14);
+        }
+      } else if (d.prop < 0.45) {
         P2.add(new T.CylinderGeometry(0.05, 0.07, 2.4, 10), '#2f3b45', px, 1.2, z);
         P2.add(cap(0.025, 0.4), '#2f3b45', px + 0.2, 2.42, z, 0, 0, Math.PI / 2);
         P2.add(rbox(0.22, 0.28, 0.22, 0.04), '#2f3b45', px + 0.42, 2.28, z);
@@ -284,7 +339,8 @@ window.Sahne3D = function (opts) {
         for (const [a, b, c, r] of [[0, 0.42, 0, 0.17], [-0.12, 0.36, 0.04, 0.12], [0.13, 0.37, -0.03, 0.12]]) P2.add(sph(r), '#5a9e4b', px + a, b, z + c);
         P2.add(sph(0.05), '#e63946', px + 0.05, 0.55, z + 0.1);
       }
-      if (KIT.ready) {
+      if (d.m === 2 && d.prop >= 0.45) { curCls = MID; mesh(P2.build(), vcMat, g, 0, 0, 0); curCls = BG; }
+      else if (KIT.ready) {
         if (d.prop < 0.45) kitProp('detail-light-single', 2.7, g, px, 0, z + 0.05, -Math.PI / 2);
         else if (d.prop < 0.6) kitProp('pottedPlant', 0.95, g, px, 0, z);
         else if (d.prop < 0.7) kitProp('detail-bench', 0.75, g, px, 0, z + 0.05);
@@ -587,9 +643,61 @@ window.Sahne3D = function (opts) {
       for (const z of [-0.055, 0.055]) { const e = new T.Group(); e.position.set(0.12, 0.04, z); hd.add(e); mesh(sph(0.045), clay('#ffffff'), e, 0, 0, 0, false); mesh(sph(0.022), clay('#111'), e, 0.035, 0, 0, false); e.visible = false; o.wakeEyes.push(e); }
       mesh(sph(0.025), '#e46a8a', hd, 0.15, -0.03, 0, false);
       const tail = mesh(new T.TorusGeometry(0.22, 0.045, 10, 24, Math.PI * 1.1), '#f08a24', c, -0.15, 0.06, 0.12); tail.rotation.x = Math.PI / 2; tail.rotation.z = 2.2;
+    } else if (h.type === 'islak') {
+      // parlak ıslak zemin + sarı "DİKKAT ISLAK ZEMİN" tabelası (arka kenarda, yolu kapatmaz)
+      mesh(G('islakZemin', () => new T.BoxGeometry(1, 0.012, 1.22)), islakMat, g, h.w / 2, 0.008, 0, false).scale.x = h.w;
+      for (let k = 0; k < 3; k++) { const m = mesh(G('islakIz', () => new T.CircleGeometry(0.09, 16).rotateX(-Math.PI / 2)), islakIzMat, g, h.w * (0.25 + k * 0.25), 0.017, -0.3 + k * 0.28, false); m.scale.set(1.6, 1, 0.8); }
+      const sg = new T.Group(); sg.position.set(h.w / 2, 0, -0.5); g.add(sg); o.sign = sg;
+      for (const sd of [-1, 1]) {
+        const pn = new T.Group(); pn.rotation.z = sd * 0.2; sg.add(pn);
+        mesh(G('tabela', () => new T.BoxGeometry(0.3, 0.5, 0.02)), tabelaMat(), pn, sd * 0.06, 0.25, 0).rotation.y = Math.PI / 2;
+      }
+      mesh(G('tabelaTepe', () => new T.BoxGeometry(0.06, 0.04, 0.05)), '#e0b400', sg, 0, 0.5, 0);
+    } else if (h.type === 'top') {
+      o.shadow = contact(g, h.w / 2, 0.34, 0.3);
+      const b = new T.Group(); b.position.set(h.w / 2, 0.13, 0.05); g.add(b); o.ball = b;
+      mesh(G('top', () => new T.SphereGeometry(0.13, 24, 16)), '#f4f4f4', b);
+      for (const [rx, ry] of [[0, 0], [Math.PI / 2, 0], [0, Math.PI / 2]]) { const bd = mesh(G('topBant', () => new T.TorusGeometry(0.131, 0.018, 8, 32)), '#e63946', b, 0, 0, 0, false); bd.rotation.set(rx, ry, 0); }
+    } else if (h.type === 'guvercin') {
+      o.birds = [];
+      const n = 3;
+      for (let k = 0; k < n; k++) {
+        const bx = h.w * (0.2 + 0.6 * k / (n - 1)) + (r() - 0.5) * 0.08, bz = (r() - 0.5) * 0.7;
+        const bg = new T.Group(); bg.position.set(bx, 0, bz); bg.rotation.y = r() * Math.PI * 2; bg.scale.setScalar(1.3); g.add(bg);
+        const bd = new T.Group(); bg.add(bd);
+        mesh(sph(0.075, 1.5, 0.95, 1), '#8d95a8', bd, 0, 0.1, 0);
+        mesh(sph(0.04, 1.4, 0.6, 1), '#5f6678', bd, -0.13, 0.11, 0).rotation.z = 0.3;       // kuyruk
+        const hd = new T.Group(); hd.position.set(0.09, 0.17, 0); bd.add(hd);
+        mesh(sph(0.045), '#7d8597', hd);
+        mesh(sph(0.04, 1, 0.8, 1.1), '#5d8f7a', hd, -0.02, -0.04, 0, false);                  // yeşil-mor boyun
+        mesh(G('gaga', () => new T.ConeGeometry(0.012, 0.04, 8)), '#3a3a3a', hd, 0.05, -0.005, 0, false).rotation.z = -Math.PI / 2;
+        for (const z of [-0.025, 0.025]) mesh(sph(0.009), '#e8571e', hd, 0.03, 0.012, z, false);
+        const wings = [];
+        for (const sd of [-1, 1]) {
+          const wg = new T.Group(); wg.position.set(0, 0.13, sd * 0.05); bd.add(wg);
+          mesh(G('kanat', () => new T.BoxGeometry(0.12, 0.012, 0.11)), '#7b8396', wg, -0.01, 0, sd * 0.05, false);
+          wings.push([wg, sd]);
+        }
+        for (const z of [-0.025, 0.025]) mesh(cap(0.006, 0.05), '#d0604a', bd, 0.01, 0.03, z, false);
+        o.birds.push({ g: bg, bd, hd, wings, ph: r() * 6, vx: (r() - 0.5) * 2, vz: (r() - 0.3) * 1.5 });
+      }
     }
     return o;
   }
+  let tabelaM = null;
+  function tabelaMat() {
+    if (tabelaM) return tabelaM;
+    const c = document.createElement('canvas'); c.width = 128; c.height = 200; const x = c.getContext('2d');
+    x.fillStyle = '#ffd21f'; x.fillRect(0, 0, 128, 200);
+    x.fillStyle = '#111'; x.beginPath(); x.moveTo(64, 18); x.lineTo(112, 100); x.lineTo(16, 100); x.closePath(); x.fill();
+    x.fillStyle = '#ffd21f'; x.beginPath(); x.moveTo(64, 34); x.lineTo(100, 93); x.lineTo(28, 93); x.closePath(); x.fill();
+    x.fillStyle = '#111'; x.font = '900 46px system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('!', 64, 88);
+    x.font = '900 26px system-ui,sans-serif'; x.fillText('ISLAK', 64, 140); x.fillText('ZEMİN', 64, 172);
+    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace;
+    return (tabelaM = toon('#ffffff', { map: t }));
+  }
+  const islakMat = toon('#a9c6d6', { roughness: 0.08, metalness: 0.25 });
+  const islakIzMat = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false });
   // ---------- Simitler (toplanabilir) ----------
   const coinObjs = new Map();
   const simitMat = toon('#c98a3e', { roughness: 0.55, emissive: new T.Color('#3a2000'), emissiveIntensity: 0.35 });
@@ -632,6 +740,20 @@ window.Sahne3D = function (opts) {
       }
       if (o.ripples) o.ripples.forEach((rg, k) => { const p = (time * 0.7 + k * 0.5) % 1; rg.scale.setScalar(0.5 + p * 2.5); rg.material.opacity = 0.7 * (1 - p); });
       if (o.mixer) o.mixer.update(frameDt);
+      if (o.ball) {
+        if (h.hit) { const t = h.hitT; o.ball.position.set(h.w / 2 + t * 4, 0.13 + Math.abs(Math.sin(t * 6)) * 0.7 * Math.max(0, 1 - t), 0.05 - t * 0.8); o.ball.rotation.z = -t * 20; o.shadow.visible = false; }
+        else { o.ball.position.x = h.w / 2 + Math.sin(time * 1.3 + h.x) * 0.02; o.ball.rotation.z = -Math.sin(time * 1.3 + h.x) * 0.15; }
+      }
+      if (o.birds) for (const b of o.birds) {
+        if (h.hit) {
+          const t = h.hitT;
+          b.g.position.y = t * t * 2.2 + t * 1.4; b.g.position.x += b.vx * frameDt; b.g.position.z += b.vz * frameDt;
+          b.bd.rotation.z = 0.5; for (const [wg, sd] of b.wings) wg.rotation.x = sd * (0.3 + Math.sin(time * 40 + b.ph) * 0.9);
+        } else {
+          const pk = Math.max(0, Math.sin(time * 5 + b.ph));                       // gagalama
+          b.hd.position.y = 0.17 - pk * 0.07; b.hd.position.x = 0.09 + pk * 0.03; b.bd.rotation.z = -pk * 0.35;
+        }
+      }
       if (o.cat) {
         if (h.hit) {
           const t = h.hitT;
@@ -761,6 +883,7 @@ window.Sahne3D = function (opts) {
     faceMat.color.set(SKIN).lerp(new T.Color('#e8735a'), red);
   }
   function updateAmca(p, ex, time) {
+    A.root.visible = KIT.ready || S.mode !== 'menu';   // menüde modeller gelene kadar yedek çizim görünmesin
     A.legs.forEach((L, i) => {
       const f = i === S.frontIdx;
       const knee = f ? p.kneeF : p.kneeB, ank = f ? p.ankF : p.ankB;
@@ -815,7 +938,8 @@ window.Sahne3D = function (opts) {
   let frameDt = 1 / 60;
   function kitLoad() {
     const src = window.MODELLER;
-    if (!src || !T.GLTFLoader) return;
+    if (!T.GLTFLoader) return;
+    if (!src) { setTimeout(kitLoad, 60); return; }   // modeller.js async yüklenir: menü beklemeden çizilir
     const L = new T.GLTFLoader(); if (T.MeshoptDecoder) L.setMeshoptDecoder(T.MeshoptDecoder);
     const names = Object.keys(src);
     Promise.all(names.map(n => new Promise(res => {
@@ -826,7 +950,7 @@ window.Sahne3D = function (opts) {
           KIT.g[n] = g; res();
         }, e => { console.warn('model yüklenemedi', n, e); res(); });
       } catch (e) { console.warn('model', n, e); res(); }
-    }))).then(() => { if (KIT.g['character-male-b']) kitReady(); });
+    }))).then(() => { if (KIT.g.amca || KIT.g['character-male-b']) kitReady(); });
   }
   // kopya: iskeletli modeller kendi kemikleriyle kopyalanır
   function kitClone(n) {
@@ -1168,7 +1292,50 @@ window.Sahne3D = function (opts) {
 
   // esnaf: Kenney karakteri, iskeletle pozlanır
   const KEEPER_MODEL = { bakkal: 'character-male-e', manav: 'character-male-a', kahve: 'character-male-d', simit: 'character-male-f', berber: 'character-male-d' };
+  // Blender esnafı (araclar/esnaf-blender.py): amca ile aynı düğümler + leg-*/knee-* (oturunca bükülür)
+  function rigEsnaf(n) {
+    const o = kitClone(n); if (!o) return null;
+    const q = k => o.getObjectByName(k);
+    const b = {};
+    for (const k of ['torso', 'head', 'arm-left', 'arm-right', 'leg-left', 'leg-right', 'knee-left', 'knee-right']) { b[k] = q(k); b[k].userData.q0 = b[k].quaternion.clone(); }
+    const root = new T.Group(); root.add(o);
+    o.position.copy(b.torso.position).negate();
+    root.updateMatrixWorld(true);
+    const brows = ['brow0', 'brow1'].map(k => {
+      const m = q(k), c = new T.Box3().setFromObject(m).getCenter(new T.Vector3());
+      const pv = new T.Group(); b.head.add(pv); b.head.worldToLocal(c); pv.position.copy(c); pv.updateMatrixWorld(true); pv.attach(m);
+      pv.userData.y0 = pv.position.y; return pv;
+    });
+    const eL = q('eye-left').position;
+    return { o, root, b, hands: { 'arm-left': q('hand-left'), 'arm-right': q('hand-right') }, scale: 1, headMesh: q('head-mesh'),
+      eye: { x: Math.abs(eL.x), y: eL.y, z: eL.z }, mouth: q('mouth').position.clone(), brows, hipY: b.torso.position.y, legY: b.torso.position.y + b['leg-left'].position.y };
+  }
+  function buildEKeeper(type, en) {
+    const r = rigEsnaf(en);
+    const rig = { root: new T.Group(), type, k: r, kit: true, blend: true };
+    rig.sitting = type === 'bakkal' || type === 'kahve';
+    rig.turn = new T.Group(); rig.root.add(rig.turn);
+    rig.body = new T.Group(); rig.turn.add(rig.body);
+    rig.body.add(r.root);
+    if (rig.sitting) {
+      kitProp('chair', 0.95, rig.turn, 0, 0, -0.12, 0);
+      // kalça eklemi oturak hizasında; uyluk öne, baldır aşağı
+      r.root.position.set(0, 0.5 + (r.hipY - r.legY), -0.08);
+      for (const sd of ['left', 'right']) { r.b['leg-' + sd].rotateX(-Math.PI / 2); r.b['knee-' + sd].rotateX(Math.PI / 2); }
+    } else r.root.position.set(0, r.hipY, 0);
+    rig.face = faceKit(r, r.mouth.z, r.eye.y, r.eye.x, { mouthY: r.eye.y - r.mouth.y + 0.012, es: 0.9, brows: r.brows, mouth: r.mouth });
+    rig.top = r.eye.y + 0.2;
+    const hand = r.hands['arm-right'];
+    if (type === 'berber') {
+      rig.scis = new T.Group(); hand.add(rig.scis);
+      rig.blades = [mesh(rbox(0.2, 0.025, 0.03, 0.01), clay('#9aa5b1'), rig.scis, 0.1, 0, 0), mesh(rbox(0.2, 0.025, 0.03, 0.01), clay('#9aa5b1'), rig.scis, 0.1, 0, 0)];
+    }
+    if (type === 'kahve' && en === 'esnaf-kahve') kitProp('cup-tea', 0.09, hand, 0.02, -0.02, 0);
+    return rig;
+  }
   function buildKKeeper(type, variant = 0) {
+    const en = 'esnaf-' + (type === 'kahve' && variant ? 'kahve2' : type);
+    if (KIT.g[en]) return buildEKeeper(type, en);
     const ks = 1.9;
     const n = type === 'kahve' && variant ? 'character-male-f' : KEEPER_MODEL[type];
     const r = rigKenney(n, ks);
@@ -1215,8 +1382,13 @@ window.Sahne3D = function (opts) {
     }
     aimArm(r.b['arm-right'], -1, aR[0], aR[1]);
     aimArm(r.b['arm-left'], 1, aL[0], aL[1]);
-    rig.face.mouthO.visible = mouth; rig.face.teeth.visible = false;
+    rig.face.mouthO.visible = mouth && state !== 'laugh' && state !== 'clap'; rig.face.teeth.visible = false;
     rig.face.sweat.forEach(s => s.visible = false);
+    if (rig.blend) {   // canlı göz: kırpar, sevinçte ^^ olur
+      const ex = state === 'greet' || state === 'laugh' || state === 'clap' ? 'joy' : state === 'shock' ? 'shock' : state === 'warn' ? 'worried' : 'calm';
+      faceExpr(rig.face, ex, t + rig.root.id * 0.7, rig.face.eyeY);
+      return;
+    }
     rig.face.brows.forEach((b, i) => { b.rotation.z = brow * (i ? 1 : -1); b.position.y = rig.top * 0.5 + 0.035 + Math.max(0, brow) * 0.04; });
   }
 
@@ -1261,6 +1433,24 @@ window.Sahne3D = function (opts) {
 
   const ink = null;   // son işlem yok: doğrudan modern 3D çizim
 
+  // gün saati: gök, ışık rengi/şiddeti, gece ışıklı pencereler (2 m'de bir güncellenir)
+  let gunKey = -1;
+  const gc6 = [0, 1, 2, 3, 4, 5].map(() => new T.Color());
+  const hx = c => '#' + c.getHexString();
+  function updateGun(x) {
+    x = Math.max(0, x); const key = Math.round(x / 2); if (key === gunKey) return; gunKey = key;
+    let i = 0; while (i < GUN.length - 2 && x > GUN[i + 1][0]) i++;
+    const a = GUN[i], b = GUN[i + 1], t = Math.min(1, Math.max(0, (x - a[0]) / (b[0] - a[0])));
+    for (let j = 0; j < 6; j++) gc6[j].lerpColors(gunRenk[i][j], gunRenk[i + 1][j], t);
+    paintSky(hx(gc6[0]), hx(gc6[1]), hx(gc6[2]));
+    hemi.color.copy(gc6[3]); hemi.groundColor.copy(gc6[4]); hemi.intensity = a[6] + (b[6] - a[6]) * t;
+    sun.color.copy(gc6[5]); sun.intensity = a[8] + (b[8] - a[8]) * t;
+    const g = geceAt(x);
+    rim.intensity = 0.55 + 0.5 * g;
+    vcMatSky.color.setScalar(1 - 0.55 * g);
+    litMat.color.setScalar(0.85 + 0.5 * g);
+  }
+
   let lastSeed = -1;
   function render(v) {
     const { pose, ex, time, camX, shake, dt } = v;
@@ -1268,7 +1458,7 @@ window.Sahne3D = function (opts) {
     autoQuality(dt);
     const sd = Math.floor(time * 8) % 7;
     if (sd !== lastSeed) { seedU.value = sd; lastSeed = sd; }
-    updateTiles(camX); updateHouses(camX); updateSky(camX, time);
+    updateTiles(camX); updateHouses(camX); updateSky(camX, time); updateGun(camX);
     strip.position.x = camX;
     dashes.forEach((d, i) => { d.position.x = Math.floor(camX / 2) * 2 - 6 + i * 2; });
     const amcaX = pose.hip.x;

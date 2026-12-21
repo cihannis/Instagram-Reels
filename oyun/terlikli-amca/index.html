@@ -25,7 +25,7 @@
 <body>
 <div id="wrap"><canvas id="hud"></canvas><canvas id="gl"></canvas></div>
 <script src="vendor/three.min.js"></script>
-<script src="modeller.js"></script>
+<script src="modeller.js" async></script>
 <script src="sahne3d.js"></script>
 <script>
 (() => {
@@ -43,7 +43,7 @@ const BEST_KEY = 'terlikliAmca.best', MUTE_KEY = 'terlikliAmca.mute';
 try { localStorage.removeItem('terlikliAmca.stil'); } catch (e) {}   // eski stil seçimi artık yok: tek stil çizgi roman
 const HIT_FREEZE = 0.07;      // yere çarpınca kısa kare donması (çizim sürer)
 // çizgi roman efekt yazıları
-const SFX = { crack: 'ÇAT!', banana: 'VIIIZ!', puddle: 'ŞLAP!', cat: 'PAT!', split: 'CIRRT!', denge: 'HOOOP!' };
+const SFX = { crack: 'ÇAT!', banana: 'VIIIZ!', puddle: 'ŞLAP!', cat: 'PAT!', islak: 'FIRRT!', top: 'BONK!', guvercin: 'PIRR!', split: 'CIRRT!', denge: 'HOOOP!' };
 // denge: her inişte gövde öne-arkaya sallanır (yay-sönüm); tek ayaktayken yay gevşer. Sınır aşılırsa düşer.
 const BAL_MAX = 0.5;
 const speedAt = d => 1.2 + 0.8 * Math.min(1, Math.max(0, d) / 300);
@@ -53,6 +53,9 @@ const LINES = {
   banana: 'Hoppaa!',
   puddle: 'Vay terliğim!',
   cat: 'Aman kedicik!',
+  islak: 'Tabelayı görmedim!',
+  top: 'Bu top kimin?!',
+  guvercin: 'Kışşt kışşt!',
   split: 'Ayyy belim!',
   denge: 'Dengem gitti!'
 };
@@ -61,9 +64,15 @@ const TIPS = {
   banana: 'Muz kabuğuna bastın.',
   puddle: 'Su birikintisine bastın.',
   cat: 'Uyuyan kediye bastın.',
+  islak: 'Islak zemine bastın.',
+  top: 'Çocukların topuna bastın.',
+  guvercin: 'Güvercinleri ürküttün.',
   split: 'Bacağını çok uzattın.',
   denge: 'Dengeni toplamadan adım attın.'
 };
+
+// mahalleler: her 100 m'de çarşı → sahil → pazar (görsel tarafı sahne3d.js'te aynı uzunlukla)
+const MAH_L = 100, MAH_AD = ['ÇARŞIYA DÖNDÜN!', 'SAHİLE GELDİN!', 'PAZARA GELDİN!'];
 
 // ---------- Rastgele ----------
 function mulberry32(a) {
@@ -187,12 +196,18 @@ function genHazards(upTo) {
     const types = ['crack'];
     if (d > 5) types.push('banana');
     if (d > 10) types.push('puddle');
+    if (d > 15) types.push('islak');
     if (d > 25) types.push('cat');
+    if (d > 35) types.push('top');
+    if (d > 50) types.push('guvercin');
     const type = types[Math.floor(r() * types.length)];
     let w;
     if (type === 'crack') w = 0.18 + r() * 0.14;
     else if (type === 'banana') w = 0.22 + r() * 0.06;
     else if (type === 'puddle') w = 0.40 + r() * (0.25 + 0.25 * Math.min(1, d / 150));
+    else if (type === 'islak') w = 0.50 + r() * 0.22;
+    else if (type === 'top') w = 0.26 + r() * 0.04;
+    else if (type === 'guvercin') w = 0.55 + r() * 0.18;
     else w = 0.60 + r() * 0.15;
     w = Math.min(0.90, w);
     S.hazards.push({ x: d, w, type, hit: false, hitT: 0, seed: Math.floor(r() * 1e6) });
@@ -226,13 +241,14 @@ function reset(seed) {
   S.reason = null; S.fallT = 0; S.rag = null; S.newBest = false; S.steps = 0; S.freeze = 0; S.shake = 0;
   S.particles = []; S.popups = []; S.milestone = 50; S.overT = 0; S.relief = 0; S.bal = { a: 0, v: 0 };
   S.joy = 0; S.joyDelay = 0; S.joyType = null; S.joySay = null; S.joySayT = 0;
+  S.mahI = 0; S.devam = false; S.simitEklendi = 0; S.reklam = null;
   S.coins = []; S.coinRng = mulberry32((seed ^ 0xc01d) >>> 0); S.runSimit = 0; S.floaters = []; S.ekran = null;
   S.camX = 0.2;
   S.shops = []; S.nextShopX = 3.2; S.shopRng = mulberry32((seed ^ 0x5eed) >>> 0); S.witness = null;
   genHazards(front() + 20);
   genShops(front() + 25);
 }
-function startGame(seed) { reset(seed); gorevIlerle('oyun', 1); if (R3 && R3.costume) R3.costume(giyilen()); }
+function startGame(seed) { if (S.mode === 'over') Reklam.bitis(); reset(seed); gorevIlerle('oyun', 1); if (R3 && R3.costume) R3.costume(giyilen()); }
 function toMenu() {
   reset(12345); S.mode = 'menu'; S.coins = []; S.ekran = null;
 }
@@ -272,6 +288,8 @@ function land() {
     Sound.ding();
     S.milestone += 50;
   }
+  const mi = Math.floor(front() / MAH_L);
+  if (mi > S.mahI) { S.mahI = mi; S.popups.push({ text: MAH_AD[mi % 3], t: 0, small: true }); }
   genHazards(front() + 20);
   genShops(front() + 25);
 }
@@ -285,6 +303,8 @@ function fall(reason, h) {
   S.sfx = { text: SFX[reason], t: 0, rot: (Math.random() - 0.5) * 0.28 };
   if (reason === 'puddle') splash(h.x + h.w / 2, 18, '#7cc4f2');
   if (reason === 'cat') splash(h.x + h.w / 2, 10, '#f2a65a');
+  if (reason === 'islak') splash(h.x + h.w / 2, 12, '#bfe3f5');
+  if (reason === 'guvercin') splash(h.x + h.w / 2, 16, '#c9ccd6');
 }
 function stepBalance(dt) {
   const one = S.holding;                         // tek ayak üstünde yay gevşek
@@ -295,7 +315,7 @@ function stepBalance(dt) {
 }
 function gameOver() {
   S.mode = 'over'; S.overT = 0;
-  K.simit += S.runSimit; kaydet();
+  K.simit += S.runSimit - S.simitEklendi; S.simitEklendi = S.runSimit; kaydet();
   const d = front();
   if (d > S.best) {
     S.newBest = S.best > 0.5; S.best = d;
@@ -304,10 +324,46 @@ function gameOver() {
   }
 }
 
+// ---------- Reklam: Android uygulamasında AdMob (Capacitor eklentisi), tarayıcıda 2 sn'lik taklit ----------
+const Reklam = (() => {
+  const AD = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob;
+  // Google'ın herkese açık TEST kimlikleri; yayında android/reklam-kimlikleri.js gerçek kimlikleri verir
+  const ID = Object.assign({ odullu: 'ca-app-pub-3940256099942544/5224354917', gecis: 'ca-app-pub-3940256099942544/1033173712' }, window.REKLAM_KIMLIK || {});
+  let hazir = false, oyunSay = 0;
+  if (AD) AD.initialize({}).then(async () => {
+    try { const c = await AD.requestConsentInfo(); if (c.isConsentFormAvailable && c.status === 'REQUIRED') await AD.showConsentForm(); } catch (e) {}
+    hazir = true;
+  }).catch(() => {});
+  return {
+    yerel: !!AD,
+    odullu(cb) {   // cb(true): reklam sonuna kadar izlendi, ödül hak edildi
+      if (!AD) { S.reklam = { t: 0, cb }; return; }
+      if (!hazir) { cb(false); return; }
+      AD.prepareRewardVideoAd({ adId: ID.odullu }).then(() => AD.showRewardVideoAd()).then(r => cb(!!r), () => cb(false));
+    },
+    bitis() {   // 4 oyunda bir geçiş reklamı (yalnız uygulamada)
+      if (!AD || !hazir || ++oyunSay % 4) return;
+      AD.prepareInterstitial({ adId: ID.gecis }).then(() => AD.showInterstitial()).catch(() => {});
+    }
+  };
+})();
+const devamVar = () => !S.devam && front() >= 5;
+// ödüllü reklamdan sonra: düştüğü yerden kalkar, yakındaki engel temizlenir (oyun başına bir kez)
+function devamEt() {
+  const x = front();
+  S.devam = true;
+  S.hazards = S.hazards.filter(h => h.x + h.w < x - 0.6 || h.x > x + 1.3);
+  S.feet = [x - 0.35, x]; S.frontIdx = 1; S.pelvis = { x: x - 0.17, y: 0.9 };
+  S.mode = 'play'; S.rag = null; S.reason = null; S.sfx = null; S.fallT = 0; S.overT = 0; S.witness = null;
+  S.holding = false; S.holdT = 0; S.reach = R0; S.landing = null; S.bal = { a: 0, v: 0 }; S.newBest = false;
+  S.popups.push({ text: 'DEVAM!', t: 0 }); Sound.gorev();
+}
+
 // ---------- Simülasyon adımı ----------
 function step(dt) {
   if (S.freeze > 0) { S.freeze -= dt; return; }   // kare donması: mantık durur
   S.time += dt;
+  if (S.reklam) { S.reklam.t += dt; if (S.reklam.t >= 2.2) { const cb = S.reklam.cb; S.reklam = null; cb(true); } }
   if (S.paused) return;
   if (S.mode === 'play') {
     if (S.holding) {
@@ -451,6 +507,9 @@ function makeRagdoll(p, reason) {
   else if (reason === 'puddle') { all(-0.4, 0.4); v('ankF', 3.2, 1.0); v('kneeF', 2, 0.8); slip = 0.4; }
   else if (reason === 'crack') { all(1.6, 0.3); v('head', 2.8, 0.2); v('neck', 2.4, 0.2); v('ankF', 0, 0); v('kneeF', 0.4, 0); }
   else if (reason === 'cat') { all(1.2, 3.4); v('ankF', 0.6, 4); v('head', 1.6, 3.6); }
+  else if (reason === 'islak') { all(-0.5, 0.5); v('ankF', 4.0, 1.2); v('ankB', 3.0, 0.8); v('kneeF', 2.6, 1); slip = 0.6; }
+  else if (reason === 'top') { all(0.4, 1.4); v('ankF', 4.2, 2.6); v('kneeF', 2.4, 1.6); slip = 0.3; }
+  else if (reason === 'guvercin') { all(1.0, 1.8); v('head', 2.2, 2.4); v('handF', -1.5, 3); v('handB', 1.5, 3); }
   else if (reason === 'denge') {
     const k = S.bal.a >= 0 ? 1 : -1;                 // savrulduğu yöne düşer
     all(1.0 * k, 0.2); v('head', 2.6 * k, 0.1); v('neck', 2.2 * k, 0.1); v('ankF', -0.6 * k, 0); v('ankB', -0.6 * k, 0);
@@ -680,6 +739,20 @@ const Sound = (() => {
         const g = c.createGain(); env(g, t0, 0.05, 0.35, dur); mix.connect(g); g.connect(out);
         s.start(t0); vib.start(t0); s.stop(t0 + dur + 0.05); vib.stop(t0 + dur + 0.05);
         noise(t0 + dur + 0.02, 0.35, 'highpass', 3500, 5000, 0.7, 0.06, 0.02); // tıslama
+      } else if (reason === 'islak') {
+        // gıcırtı + kayma
+        osc(t, 0.18, 'sine', 900, 2200, 0.06, 0.005); osc(t + 0.05, 0.12, 'square', 2400, 1900, 0.012, 0.005, 0, 3500);
+        noise(t + 0.02, 0.5, 'bandpass', 1800, 900, 1.2, 0.18, 0.01);
+      } else if (reason === 'top') {
+        // lastik top: boing
+        const b = osc(t, 0.45, 'sine', 240, 110, 0.22, 0.003);
+        const l2 = c.createOscillator(), g2 = c.createGain(); l2.frequency.value = 18; g2.gain.value = 40;
+        l2.connect(g2); g2.connect(b.frequency); l2.start(t); l2.stop(t + 0.5);
+        noise(t, 0.05, 'lowpass', 1200, 400, 0.7, 0.3, 0.001);
+      } else if (reason === 'guvercin') {
+        // kanat çırpışı + gurultu
+        for (let i = 0; i < 12; i++) noise(t + i * 0.045 + Math.random() * 0.015, 0.04, 'bandpass', 900 + Math.random() * 900, 600, 0.9, 0.22, 0.003);
+        for (let i = 0; i < 2; i++) osc(t + 0.12 + i * 0.22, 0.16, 'sine', 420, 330, 0.05, 0.02);
       } else if (reason === 'crack') {
         for (let i = 0; i < 5; i++) noise(t + i * 0.025 + Math.random() * 0.01, 0.03, 'bandpass', 2500 + Math.random() * 2000, 1500, 2, 0.25, 0.001);
         osc(t, 0.12, 'sine', 180, 80, 0.12, 0.003);
@@ -1161,6 +1234,7 @@ function drawMenu() {
   txt('Basılı tut: bacak uzar · Bırak: adım at', W / 2, by + 20, fz);
   txt('Çatlağa, muza, suya ve kediye basma!', W / 2, by + 44, fz, '#b3202c');
   const pulse = 1 + 0.04 * Math.sin(S.time * 4), bW = 190 * pulse, bH = 46 * pulse;
+  if (R3 && !R3.kitReady()) comic('Yükleniyor…', W / 2, H * 0.55, 20, '#ffffff', { lw: 5, sh: 0 });
   button({ x: W / 2 - bW / 2, y: H - 46 - bH / 2, w: bW, h: bH }, 'DOKUN, BAŞLA!', GREEN, false);
   button(KOSTUM_BTN(), 'KOSTÜM', '#3a86c8', false);
   button(GOREV_BTN(), 'GÖREVLER', '#e07a1f', false);
@@ -1172,11 +1246,13 @@ function drawMenu() {
 }
 let overPress = false, menuPress = false, overBtnBox = null;
 const OVER_BTN = (cx, by, cw) => ({ x: cx + 30, y: by, w: cw - 60, h: 50 });
-const MENU_BTN = () => ({ x: W / 2 - 70, y: Math.min(H - 70, H * 0.17 + 380), w: 140, h: 46 });
+const overCh = () => (S.witness ? 336 : 308) + (devamVar() ? 62 : 0);
+const MENU_BTN = () => ({ x: W / 2 - 70, y: Math.min(H - 60, H * 0.17 + overCh() + 22), w: 140, h: 46 });
+let devamPress = false, devamBtnBox = null;
 function drawOver() {
   const k = Math.min(1, S.overT / 0.35);
   g.fillStyle = `rgba(20,16,20,${0.35 * k})`; g.fillRect(0, 0, W, H);
-  const cw = Math.min(W - 48, 330), ch = S.witness ? 336 : 308, cx = (W - cw) / 2, cy = H * 0.17 + (1 - k) * 40;
+  const cw = Math.min(W - 48, 330), ch = overCh(), cx = (W - cw) / 2, cy = H * 0.17 + (1 - k) * 40;
   g.globalAlpha = k;
   g.save(); g.translate(W / 2, cy + ch / 2); g.rotate(1.5 * Math.PI / 180); g.translate(-W / 2, -(cy + ch / 2));
   panel(cx, cy, cw, ch, PAPER, 4, 6);
@@ -1190,6 +1266,8 @@ function drawOver() {
   g.font = comicFont(22); const st = '+' + S.runSimit + '   (toplam ' + K.simit + ')', sw = g.measureText(st).width;
   simitIcon(W / 2 - sw / 2 - 6, cy + 206, 12); comic(st, W / 2 + 12, cy + 207, 22, YEL, { lw: 4, sh: 0 });
   if (S.witness) txt(S.witness + ' seni gördü!', W / 2, cy + 240, 15, '#9b2c2c');
+  devamBtnBox = devamVar() ? OVER_BTN(cx, cy + ch - 134, cw) : null;
+  if (devamBtnBox) button(devamBtnBox, '▶ REKLAMLA DEVAM', '#f08a24', devamPress, S.overT > 0.6);
   button(OVER_BTN(cx, cy + ch - 72, cw), 'TEKRAR OYNA', GREEN, overPress, S.overT > 0.6);
   overBtnBox = OVER_BTN(cx, cy + ch - 72, cw);
   button(MENU_BTN(), 'MENÜ', '#3a86c8', menuPress, S.overT > 0.6);
@@ -1250,6 +1328,11 @@ function render(dt) {
       const [x, y] = R3.project(h.x + h.w / 2 + (h.hit ? t * 3.5 : 0) + 0.3, 0.55 + (h.hit ? Math.max(0, 3 * t - 4.9 * t * t) : 0), 0);
       if (h.hit) bubble(x, y - SC * 0.1, 'MİYAV!', '#fff4e0', head); else zzz(x, y);
     }
+    for (const h of S.hazards) {
+      if (h.type !== 'guvercin' || !h.hit || h.hitT > 1.2 || Math.abs(h.x - S.camX) > 7) continue;
+      const [x, y0] = R3.project(h.x + h.w / 2, 0.7 + h.hitT * 0.6, 0), y = Math.max(SC * 0.2, y0);
+      bubble(x, y, 'GURR GURR!', '#eef2ff', head);
+    }
     for (const sh of S.shops) {
       if (!sh.said || Math.abs(keeperX(sh) - S.camX) > 7) continue;
       const [x, y] = R3.project(keeperX(sh), (sh.type === 'kahve' || sh.type === 'bakkal') ? 1.8 : 2.1, R3.keeperZ);
@@ -1266,6 +1349,13 @@ function render(dt) {
   if (S.mode === 'menu') drawMenu();
   drawHud();
   if (S.mode === 'over') drawOver();
+  if (S.reklam) drawReklam();
+}
+function drawReklam() {   // tarayıcıdaki sahte reklam (uygulamada gerçek AdMob reklamı açılır)
+  g.fillStyle = 'rgba(10,10,14,0.88)'; g.fillRect(0, 0, W, H);
+  comic('REKLAM', W / 2, H * 0.4, 40, YEL, { lw: 6, sh: 2 });
+  txt('Uygulamada burada ödüllü reklam açılır', W / 2, H * 0.4 + 46, 15, '#ffffff');
+  comic(String(Math.max(1, Math.ceil(2.2 - S.reklam.t))), W / 2, H * 0.4 + 100, 44, '#ffffff', { lw: 6, sh: 0 });
 }
 
 // ---------- Döngü ----------
@@ -1310,7 +1400,10 @@ function onDown(e) {
   }
   if (S.mode === 'over') {
     if (S.overT <= 0.6) { activeId = null; return; }
-    if (e.clientX !== undefined && inBtn(e, MENU_BTN())) menuPress = true; else overPress = true;
+    if (S.reklam) { activeId = null; return; }
+    if (e.clientX !== undefined && inBtn(e, MENU_BTN())) menuPress = true;
+    else if (e.clientX !== undefined && devamBtnBox && inBtn(e, devamBtnBox)) devamPress = true;
+    else overPress = true;
     return;
   }   // bırakınca yeniden başlar (düğme basılı görünür)
   press();
@@ -1319,6 +1412,7 @@ function onUp(e) {
   if (e.pointerId !== activeId) return;
   activeId = null;
   if (menuPress) { menuPress = false; if (S.mode === 'over') toMenu(); return; }
+  if (devamPress) { devamPress = false; if (S.mode === 'over' && devamVar()) Reklam.odullu(ok => { if (ok && S.mode === 'over') devamEt(); }); return; }
   if (overPress) { overPress = false; if (S.mode === 'over') startGame((Math.random() * 1e9) >>> 0); return; }
   release();
 }
@@ -1340,7 +1434,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     activeId = null;
     if (S.mode === 'play') { S.paused = true; cancelHold(); }
-    overPress = false; menuPress = false;
+    overPress = false; menuPress = false; devamPress = false;
   }
 });
 window.addEventListener('blur', () => { if (S.mode === 'play' && S.holding) { activeId = null; S.paused = true; cancelHold(); } });
@@ -1348,6 +1442,14 @@ window.addEventListener('blur', () => { if (S.mode === 'play' && S.holding) { ac
 // ---------- Test kancası ----------
 window.__game = {
   reset: s => reset(s),
+  // test: amcayı x metresine ışınla (mahalle / gün saati / ileri engeller denemesi)
+  jump: (x, keepShops) => {
+    S.feet = [x, x + 0.35]; S.frontIdx = 1; S.pelvis = { x: x + 0.18, y: 0.9 }; S.camX = x + 0.2;
+    S.hazards = []; S.nextHX = x + 2.6; S.coins = [];
+    if (!keepShops) { S.shops = []; S.nextShopX = x + 3.2; }
+    S.milestone = Math.floor(x / 50) * 50 + 50; S.mahI = Math.floor(x / MAH_L);
+    genHazards(front() + 20); genShops(front() + 25);
+  },
   manual: (on, smooth) => { S.manual = !!on; S.snap = !!on && !smooth; },
   draw: dt => render(dt),
   legs3d: () => R3 && R3.legs ? R3.legs() : null,
@@ -1370,6 +1472,11 @@ window.__game = {
   pose: () => lastPose && JSON.parse(JSON.stringify({ ankF: lastPose.ankF, ankB: lastPose.ankB, hip: lastPose.hip, shoulder: lastPose.shoulder, handF: lastPose.handF, handB: lastPose.handB, wobble: lastPose.wobble, frontIdx: S.frontIdx, feet: S.feet, holding: S.holding, landing: !!S.landing })),
   shops: () => S.shops.map(h => ({ x: h.x, w: h.w, type: h.type, state: h.state, greeted: h.greeted, said: h.said })),
   hazards: () => S.hazards.map(h => ({ x: h.x, w: h.w, type: h.type })),
+  devam: () => ({ var: devamVar(), kutu: devamBtnBox, reklam: !!S.reklam, mode: S.mode }),
+  shopList: () => S.shops.map(sh => ({ x: sh.x, w: sh.w, type: sh.type, kx: keeperX(sh), state: sh.state })),
+  setShopState: (i, st) => { S.shops[i].state = st; S.shops[i].react = 0.4; },
+  setHazards: list => { S.hazards = list.map(h => Object.assign({ hit: false, hitT: 0, seed: 1234 }, h)); S.nextHX = 1e9; },
+  hitHazard: i => { S.hazards[i].hit = true; },
   coins: () => S.coins.map(c => ({ x: c.x, got: c.got })),
   kayit: () => JSON.parse(JSON.stringify(K)),
   setSimit: n => { K.simit = n; kaydet(); },
