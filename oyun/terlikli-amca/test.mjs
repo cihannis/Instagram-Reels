@@ -249,6 +249,23 @@ await test('dükkânlar sokak boyunca çıkar ve esnaf selam verir', async page 
   assert(after.greeted, 'esnaf önünden geçerken selam vermeli');
 });
 
+await test('esnaf selam verince amca sevinir ve cevap verir', async page => {
+  await startPlay(page, 7);
+  const first = (await G(page, 'g.shops()'))[0];
+  let joy = 0, said = null;
+  for (let i = 0; i < 80 && !said; i++) {
+    const s = await G(page, 'g.state()');
+    if (s.mode !== 'play' || s.front > first.x + first.w + 3) break;
+    await safeStep(page);
+    for (let k = 0; k < 8 && !said; k++) { await G(page, 'g.tick(0.1)'); const t = await G(page, 'g.state()'); joy = Math.max(joy, t.joy); said = said || t.joySay; }
+  }
+  assert(joy > 0.5, 'selamdan sonra sevinç olmalı: ' + joy);
+  assert(typeof said === 'string' && said.length > 2, 'amca cevap vermeli: ' + said);
+  await G(page, 'g.tick(3)');
+  const t = await G(page, 'g.state()');
+  if (t.mode === 'play') assert(t.joy === 0 && !t.joySay, 'sevinç birkaç saniyede biter');
+});
+
 await test('dükkân önünde düşünce esnaf tepki verir ve bitiş ekranında anılır', async page => {
   await startPlay(page, 7);
   const first = (await G(page, 'g.shops()'))[0];

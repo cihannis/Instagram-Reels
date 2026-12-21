@@ -142,6 +142,7 @@ function reset(seed) {
   S.hazards = []; S.nextHX = 2.6;
   S.reason = null; S.fallT = 0; S.rag = null; S.newBest = false; S.steps = 0; S.freeze = 0; S.shake = 0;
   S.particles = []; S.popups = []; S.milestone = 50; S.overT = 0; S.relief = 0; S.bal = { a: 0, v: 0 };
+  S.joy = 0; S.joyDelay = 0; S.joyType = null; S.joySay = null; S.joySayT = 0;
   S.camX = 0.2;
   S.shops = []; S.nextShopX = 3.2; S.shopRng = mulberry32((seed ^ 0x5eed) >>> 0); S.witness = null;
   genHazards(front() + 20);
@@ -527,6 +528,11 @@ const Sound = (() => {
       const c = ctx(); if (!c) return;
       noise(c.currentTime, 0.22, 'bandpass', 700, 2200, 0.9, 0.05, 0.07);
     },
+    // amcanın sevinç nidası: yükselen üçlü
+    joy() {
+      const c = ctx(); if (!c) return; const t = c.currentTime;
+      osc(t, 0.09, 'triangle', 440, 520, 0.05, 0.01); osc(t + 0.1, 0.09, 'triangle', 554, 640, 0.05, 0.01); osc(t + 0.2, 0.2, 'triangle', 659, 880, 0.055, 0.01);
+    },
     hey() {
       const c = ctx(); if (!c) return; const t = c.currentTime;
       osc(t, 0.12, 'triangle', 520, 600, 0.05, 0.01); osc(t + 0.13, 0.18, 'triangle', 660, 560, 0.05, 0.01);
@@ -607,6 +613,15 @@ const SHOP_TYPES = {
 const WARN = ['Aman dikkat!', 'Ooo yavaş!', 'Bacak koptu koptu!'];
 const SHOCK = ['Eyvah!', 'Geçmiş olsun!', 'Aman Allahım!'];
 const LAUGH = ['Hah hah hah!', 'Kim sağlam ki!', 'Hih hi hi!'];
+// amcanın selama cevabı (sevinçle)
+const REPLY = {
+  bakkal: ['Aleyküm selam Hasan!', 'Akşama ekmek ayır!', 'Eyvallah evladım!'],
+  manav: ['Sağ ol Ali\'cim!', 'Dönüşte uğrarım!', 'Domatese bakarız!'],
+  kahve: ['Çayı demle, geliyorum!', 'Tavlada yenerim seni!', 'Eyvallah ağalar!'],
+  simit: ['Ver bi tane evladım!', 'Rıza\'cım eyvallah!', 'Susamlısından!'],
+  berber: ['Bıyığa dokunmak yok!', 'Cumaya gelirim!', 'Sağ olasın Cemil!']
+};
+const JOY_T = 2.0;
 
 function genShops(upTo) {
   while (S.nextShopX < upTo) {
@@ -628,12 +643,16 @@ function say(sh, list, state, dur = 1.8) {
 }
 function stepShops(dt) {
   const f = front();
+  // amca selamı alınca sevinir: kısa bekleme, sonra cevap + el sallama + kalpler
+  if (S.joyDelay > 0 && S.mode === 'play') { S.joyDelay -= dt; if (S.joyDelay <= 0) { S.joy = JOY_T; const L = REPLY[S.joyType] || ['Eyvallah!']; S.joySay = L[Math.floor(Math.random() * L.length)]; S.joySayT = 1.7; Sound.joy(); } }
+  if (S.joy > 0) S.joy = S.mode === 'play' ? Math.max(0, S.joy - dt) : 0;
+  if (S.joySayT > 0) { S.joySayT -= dt; if (S.joySayT <= 0 || S.mode !== 'play') { S.joySayT = 0; S.joySay = null; } }
   for (const sh of S.shops) {
     sh.react += dt;
     if (sh.sayT > 0) { sh.sayT -= dt; if (sh.sayT <= 0 && S.mode === 'play') { sh.said = null; sh.state = 'idle'; } }
     if (S.mode !== 'play') continue;
     const d = keeperX(sh) - f;
-    if (!sh.greeted && d < 1.6 && d > -1.0) { sh.greeted = true; say(sh, SHOP_TYPES[sh.type].greet, 'greet'); Sound.hey(); }
+    if (!sh.greeted && d < 1.6 && d > -1.0) { sh.greeted = true; say(sh, SHOP_TYPES[sh.type].greet, 'greet'); Sound.hey(); S.joyDelay = 0.45; S.joyType = sh.type; }
     if (S.holding && S.reach > 1.12 && !sh.warned && Math.abs(d) < 2.5) { sh.warned = true; say(sh, WARN, 'warn', 1.4); }
     if (!S.holding) sh.warned = false;
   }
@@ -659,6 +678,7 @@ function expression(p) {
   if (S.mode === 'menu') return ((S.time % 4.2) < 1.2) ? 'relief' : 'calm';
   if (p.strain > 0.55) return 'strain';
   if (Math.abs(S.bal.a) > 0.3) return 'shock';
+  if (S.joy > 0) return 'joy';
   if (S.holding) return 'focus';
   if (Math.abs(S.bal.a) > 0.15) return 'worried';
   if (S.relief > 0) return 'relief';
@@ -762,6 +782,37 @@ function wrap2(t, maxW) {
   return best;
 }
 // konuşma balonu: (x, y) ağız/baş üstü; kuyruk oraya iner. Kenar 3 px; kuyruk birleşiminde çizgi yok.
+// sevinç kalpleri: başın üstünden yükselir, sallanır, söner
+function hearts(pose) {
+  const k = S.joy / JOY_T, age = JOY_T - S.joy;
+  for (let i = 0; i < 4; i++) {
+    const t = age * 0.9 - i * 0.22; if (t < 0 || t > 1.2) continue;
+    const [x, y] = R3.project(pose.head.x + 0.15 - i * 0.12 + Math.sin(t * 6 + i) * 0.06, pose.head.y + 0.35 + t * 0.7, 0);
+    const r = SC * 0.12 * (0.7 + 0.3 * Math.min(1, t * 4)) * (i % 2 ? 0.8 : 1);
+    g.save(); g.globalAlpha = Math.min(1, (1.2 - t) * 3) * Math.min(1, k * 4); g.translate(x, y); g.rotate(Math.sin(t * 5 + i) * 0.3);
+    g.beginPath(); g.moveTo(0, r * 0.9); g.bezierCurveTo(-r * 1.6, -r * 0.2, -r * 0.7, -r * 1.3, 0, -r * 0.45); g.bezierCurveTo(r * 0.7, -r * 1.3, r * 1.6, -r * 0.2, 0, r * 0.9); g.closePath();
+    g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = INKC; g.stroke(); g.fillStyle = i % 2 ? '#ff7aa8' : RED; g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.7)'; g.beginPath(); g.arc(-r * 0.45, -r * 0.45, r * 0.18, 0, 6.3); g.fill();
+    g.restore();
+  }
+}
+// yan balon: kuyruğu soldaki konuşana (amcanın ağzı) bakar
+function sideBubble(x, y, text, bg) {
+  const fs = 17; g.font = comicFont(fs);
+  const lines = wrap2(text, 150), lh = fs * 1.05;
+  const tw = Math.max(...lines.map(l => g.measureText(l).width));
+  const w = tw + 20, h = lines.length * lh + 12;
+  const bx = Math.max(8, Math.min(W - w - 8, x + 14)), by = Math.max(8, Math.min(H - h - 8, y - h * 0.65));
+  const r = Math.min(h / 2, 14), ty = Math.max(by + 8, Math.min(by + h - 8, y));
+  const body = () => { g.beginPath(); g.roundRect ? g.roundRect(bx, by, w, h, r) : g.rect(bx, by, w, h); };
+  const tl = () => { g.beginPath(); g.moveTo(bx + 2, ty - 7); g.lineTo(Math.min(x, bx - 6), y); g.lineTo(bx + 2, ty + 5); g.closePath(); };
+  g.lineJoin = 'round'; g.strokeStyle = INKC; g.lineWidth = 6;
+  tl(); g.stroke(); body(); g.stroke();
+  g.fillStyle = bg; body(); g.fill(); tl(); g.fill();
+  g.fillStyle = INKC; g.textAlign = 'center'; g.textBaseline = 'middle';
+  lines.forEach((l, i) => g.fillText(l, bx + w / 2, by + 6 + lh * (i + 0.5) + fs * 0.05));
+  return { x0: bx, y0: by, x1: bx + w, y1: by + h };
+}
 function bubble(x, y, text, bg = '#fff', avoid = null) {
   const fs = 17; g.font = comicFont(fs);
   const lines = wrap2(text, 170), lh = fs * 1.05;
@@ -986,6 +1037,8 @@ function render(dt) {
       const [x, y] = R3.project(keeperX(sh), (sh.type === 'kahve' || sh.type === 'bakkal') ? 1.8 : 2.1, R3.keeperZ);
       bubble(x, y, sh.said, '#ffffff', head);
     }
+    if (S.joy > 0 && S.mode === 'play') hearts(pose);
+    if (S.joySay && S.mode === 'play') { const [x, y] = R3.project(pose.head.x, pose.head.y - 0.3, -0.5); sideBubble(x, y, S.joySay, '#fff3c4'); }
     let shoutBox = null;
     if (S.mode === 'fall' && S.reason) { const [x, y] = R3.project(pose.head.x, pose.head.y + 0.3, 0); shoutBox = shout(LINES[S.reason], x, y, 1, head); }
     if (S.sfx && S.mode !== 'menu') drawSfx(S.sfx, sfxBox(S.sfx, head, shoutBox));
@@ -1084,7 +1137,7 @@ window.__game = {
   tick: sec => { const n = Math.round(sec / DT); for (let i = 0; i < n; i++) { step(DT); if (lastPose) stepBag(lastPose.handF, DT); } },
   press, release,
   state: () => ({ mode: S.mode, front: front(), back: back(), reach: S.reach, holding: S.holding, dist: front(),
-                  best: S.best, reason: S.reason, paused: S.paused, witness: S.witness, speed: speedAt(front()), bal: { a: S.bal.a, v: S.bal.v } }),
+                  best: S.best, reason: S.reason, paused: S.paused, witness: S.witness, speed: speedAt(front()), bal: { a: S.bal.a, v: S.bal.v }, joy: S.joy, joySay: S.joySay }),
   sound: Sound,
   gl: () => ({ ok: !!R3, error: glError }),
   pose: () => lastPose && JSON.parse(JSON.stringify({ ankF: lastPose.ankF, ankB: lastPose.ankB, hip: lastPose.hip, shoulder: lastPose.shoulder, handF: lastPose.handF, handB: lastPose.handB, wobble: lastPose.wobble, frontIdx: S.frontIdx, feet: S.feet, holding: S.holding, landing: !!S.landing })),

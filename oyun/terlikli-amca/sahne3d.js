@@ -712,7 +712,7 @@ window.Sahne3D = function (opts) {
   }
   function applyFace(ex, time, strain) {
     const blink = ex === 'calm' && (time % 3.7) < 0.12;
-    const squint = ex === 'relief';
+    const squint = ex === 'relief' || ex === 'joy';
     A.eyes.forEach(e => {
       e.visible = ex !== 'dizzy';
       const sy = blink ? 0.08 : ex === 'strain' ? 0.12 : squint ? 0.3 : ex === 'shock' ? 1.4 : 1;
@@ -727,7 +727,7 @@ window.Sahne3D = function (opts) {
       b.rotation.set(Math.PI / 2 + (ex === 'focus' ? -0.45 : ex === 'strain' ? 0.5 : ex === 'worried' ? 0.45 : 0) * s, 0, 0);
     });
     A.mouthO.visible = ex === 'shock';
-    A.smile.visible = ex === 'relief';
+    A.smile.visible = ex === 'relief' || ex === 'joy';
     A.teeth.visible = ex === 'strain';
     A.tongue.visible = ex === 'focus' || ex === 'dizzy';
     A.vein.visible = ex === 'strain';
@@ -841,8 +841,25 @@ window.Sahne3D = function (opts) {
     KQ.setFromUnitVectors(side > 0 ? REST_L : REST_R, KV);
     bone.quaternion.copy(KQ).multiply(bone.userData.q0);
   }
+  // dokudaki göz yerini (palet kutusu 3,3) kafa ağından ölç: yeni gözler tam oraya oturur
+  function eyeSpot(o) {
+    const head = o.getObjectByName('head-mesh'); if (!head) return null;
+    o.updateMatrixWorld(true);
+    const uv = head.geometry.attributes.uv, v = new T.Vector3();
+    const pts = [];
+    for (let i = 0; i < uv.count; i++) {
+      if (Math.floor(uv.getX(i) * 8) !== 3 || Math.floor(uv.getY(i) * 4) !== 3) continue;
+      head.getVertexPosition(i, v); pts.push(v.clone());
+    }
+    if (!pts.length) return null;
+    // aynı kutuda bıyık altı ağız çizgisi de var: yalnız üst yarı (gözler)
+    const y0 = Math.min(...pts.map(p => p.y)), y1 = Math.max(...pts.map(p => p.y)), eyes = pts.filter(p => p.y > (y0 + y1) / 2);
+    const avg = f => eyes.reduce((s, p) => s + f(p), 0) / eyes.length;
+    return { x: avg(p => Math.abs(p.x)), y: avg(p => p.y), z: Math.max(...eyes.map(p => p.z)), h: y1 - y0 };
+  }
   function rigKenney(n, scale, colorPairs) {
     const o = kitClone(n);
+    const eye = eyeSpot(o);
     if (colorPairs) for (const [mn, pairs] of colorPairs) recolor(o, mn, pairs);
     const b = bonesOf(o);
     for (const k in b) b[k].userData.q0 = b[k].quaternion.clone();
@@ -859,10 +876,11 @@ window.Sahne3D = function (opts) {
     const head = o.getObjectByName('head-mesh');
     let hb = null;
     if (head && head.computeBoundingBox) { o.updateMatrixWorld(true); head.computeBoundingBox(); hb = head.boundingBox.clone(); }
-    return { o, root, b, hands, hb, scale, headMesh: head };
+    if (eye) { const hp = b.torso.position.y + b.head.position.y, hz = b.torso.position.z + b.head.position.z; eye.y -= hp; eye.z -= hz; }
+    return { o, root, b, hands, hb, scale, headMesh: head, eye };
   }
   // yüz eklentileri (kafa kemiğine bağlı): kaşlar, şaşkın ağız, dişler, ter
-  function faceKit(rig, front, eyeY, eyeX) {
+  function faceKit(rig, front, eyeY, eyeX, opt) {
     const f = new T.Group(); rig.b.head.add(f);
     const dk = '#2b2420', s = 1 / rig.scale;
     const F = { grp: f, brows: [], sweat: [] };
@@ -870,13 +888,65 @@ window.Sahne3D = function (opts) {
     F.mouthO = mesh(sph(0.022, 1, 1.25, 0.4), '#3a1414', f, 0, eyeY - 0.07, front + 0.003, false);
     F.teeth = mesh(rbox(0.05, 0.016, 0.01, 0.004), '#ffffff', f, 0, eyeY - 0.06, front + 0.006, false);
     for (let k = 0; k < 3; k++) F.sweat.push(mesh(sph(0.012, 0.8, 1.3, 0.8), '#8fd3ff', f, 0, 0, 0, false));
+    if (opt) { opt.front = front; const e = rig.eye; faceDetail(F, f, e ? e.z : front, e ? e.y : eyeY, e ? e.x : eyeX, opt); F.eyeY = e ? e.y : eyeY; }
     return F;
+  }
+  // canlı yüz: karikatür gözler (kırpar, bakar, sevinçte ^^ olur), gür kaşlar, burun, yanak, açık gülüş
+  const eyeWhite = toon('#fbfbf6', { roughness: 0.35 }), pupilM = toon('#1c1714', { roughness: 0.3 }), shineM = new T.MeshBasicMaterial({ color: '#ffffff' });
+  const cheekM = new T.MeshBasicMaterial({ color: '#ff8c8c', transparent: true, opacity: 0.55, depthWrite: false });
+  function faceDetail(F, f, front, eyeY, eyeX, opt) {
+    const z = front + 0.004;
+    F.eyes = []; F.happy = [];
+    for (const side of [-1, 1]) {
+      const e = new T.Group(); e.position.set(side * eyeX, eyeY, z); f.add(e);
+      mesh(sph(0.038, 0.95, 1.1, 0.34), eyeWhite, e, 0, 0, 0, false);
+      const pu = new T.Group(); e.add(pu);
+      mesh(sph(0.019, 1, 1.1, 0.4), pupilM, pu, 0, 0, 0.01, false);
+      mesh(sph(0.0065), shineM, pu, 0.007, 0.008, 0.017, false);
+      e.userData.pu = pu; F.eyes.push(e);
+      // sevinç gözü: ters U çizgi
+      const h = mesh(new T.TorusGeometry(0.026, 0.0075, 6, 14, Math.PI), pupilM, f, side * eyeX, eyeY - 0.008, z + 0.004, false);
+      h.visible = false; F.happy.push(h);
+    }
+    F.brows.forEach((b, i) => { b.scale.set(1.45, 1.9, 1.3); b.material = clay(opt.brow || '#2b2420'); b.position.x = (i ? 1 : -1) * eyeX; b.position.z = z + 0.008; });
+    if (opt.nose) F.nose = mesh(sph(0.032, 1, 0.82, 0.85), opt.nose, f, 0, eyeY - 0.045, z + 0.02, false);
+    F.cheeks = [-1, 1].map(side => mesh(sph(0.026, 1.15, 0.75, 0.2), cheekM, f, side * (eyeX + 0.03), eyeY - 0.05, z + 0.002, false));
+    // açık gülüş: koyu yarım ay + üst dişler + dil
+    F.grin = new T.Group(); F.grin.position.set(0, eyeY - opt.mouthY, opt.front + (opt.mouthZ || 0.008)); f.add(F.grin);
+    const gm = mesh(new T.CircleGeometry(0.042, 18, Math.PI, Math.PI), toon('#4a1515', { side: T.DoubleSide }), F.grin, 0, 0, 0, false); gm.scale.y = 0.8;
+    mesh(new T.PlaneGeometry(0.06, 0.012), clay('#ffffff'), F.grin, 0, -0.006, 0.001, false);
+    mesh(new T.CircleGeometry(0.018, 12, Math.PI, Math.PI), toon('#e35d6a', { side: T.DoubleSide }), F.grin, 0, -0.022, 0.001, false);
+    F.grin.visible = false;
+  }
+  // göz/kaş/ağız ifadesi (Kenney yüzü)
+  function faceExpr(F, ex, time, eyeY, blinkSeed = 0) {
+    if (!F.eyes) return;
+    const blink = (ex === 'calm' || ex === 'focus' || ex === 'worried') && ((time + blinkSeed) % 3.3) < 0.11;
+    const joy = ex === 'joy' || ex === 'relief';
+    F.eyes.forEach((e, i) => {
+      e.visible = !joy && ex !== 'dizzy';
+      const sy = blink ? 0.1 : ex === 'strain' ? 0.22 : ex === 'focus' ? 0.75 : ex === 'shock' ? 1.25 : 1;
+      const sc = ex === 'shock' ? 1.2 : 1;
+      e.scale.set(sc, sy * sc, 1);
+      // göz bebeği: önce yola (sağa), endişede aşağı, şokta küçülür
+      e.userData.pu.position.set(ex === 'worried' ? 0.004 : 0.006, ex === 'worried' ? -0.01 : ex === 'focus' ? -0.004 : 0.002, 0);
+      e.userData.pu.scale.setScalar(ex === 'shock' ? 0.7 : 1);
+    });
+    F.happy.forEach(h => h.visible = joy);
+    F.cheeks.forEach(c => { c.visible = joy || ex === 'strain'; c.scale.setScalar(ex === 'joy' ? 1.15 : 1); });
+    F.grin.visible = ex === 'joy';
+    if (F.grin.visible) F.grin.scale.set(1, 0.85 + 0.25 * Math.abs(Math.sin(time * 9)), 1);
+    F.brows.forEach((b, i) => {
+      const sd = i ? 1 : -1;
+      b.rotation.z = (ex === 'worried' || ex === 'shock' ? 0.4 : ex === 'strain' || ex === 'focus' ? -0.35 : ex === 'joy' ? 0.15 : 0) * sd;
+      b.position.y = eyeY + (ex === 'shock' ? 0.07 : ex === 'joy' ? 0.06 + 0.008 * Math.sin(time * 12) : ex === 'worried' ? 0.052 : ex === 'strain' ? 0.036 : 0.045);
+    });
   }
   function kitReady() {
     KIT.ready = true;
     // amca: Kenney "mini karakter" (kel, sakallı); sakal griye, gömlek açık maviye
     const s = 1.75;
-    const r = A.k = rigKenney('character-male-b', s, [['head-mesh', [[0, 2, 7, 3]]], ['body-mesh', [[7, 2, 1, 1], [0, 2, 3, 3]]]]);
+    const r = A.k = rigKenney('character-male-b', s, [['head-mesh', [[0, 2, 7, 3], [3, 3, 2, 2]]], ['body-mesh', [[7, 2, 1, 1], [0, 2, 3, 3]]]]);
     r.root.rotation.y = Math.PI / 2;   // yürüme yönü +x
     scene.add(r.root);
     r.b['leg-left'].scale.setScalar(0.001); r.b['leg-right'].scale.setScalar(0.001);   // kısa bacaklar gizli: bacaklar oyunun kendi çizimi
@@ -893,7 +963,8 @@ window.Sahne3D = function (opts) {
     mesh(rbox(wid * 0.6, 0.03, dep * 0.76, 0.012), capM, capG, 0, 0.055, -0.02);
     mesh(rbox(wid * 0.56, 0.016, 0.075, 0.007), '#46484d', capG, 0, -0.002, dep * 0.43 + 0.02).rotation.x = 0.14;
     mesh(sph(0.01), '#46484d', capG, 0, 0.072, -0.02);
-    A.kFace = faceKit(r, front, top * 0.5, wid * 0.2);
+    A.kFace = faceKit(r, front, top * 0.5, wid * 0.2, { brow: '#eeeeea', nose: '#e39a78', mouthY: 0.088 });
+    A.kCap = capG; A.kCapY = capG.position.y; A.kJoy = 0;
     // eski üst gövde gizli
     for (const m of [A.torso, A.head, A.uaF, A.faF, A.uaB, A.faB, A.handF, A.handB]) m.visible = false;
     // bacaklar Kenney renginde (kot mavisi)
@@ -919,16 +990,22 @@ window.Sahne3D = function (opts) {
     const aF = ang(p.handF), aB = ang(p.handB);
     // yakın kol (kameraya dönük) = arm-right; uzak = arm-left
     aimArm(r.b['arm-right'], -1, aF * (1 - 0.8 * flap), 0.2 + flap * (2.3 + jit));
-    aimArm(r.b['arm-left'], 1, aB * (1 - 0.8 * flap), 0.2 + flap * (2.3 - jit));
+    // sevinç: uzak kol (tespihli) havada sallanır, kasket zıplar, gövde hoplar
+    A.kJoy += ((ex === "joy" ? 1 : 0) - A.kJoy) * 0.15;
+    const jw = A.kJoy * (1 - flap);
+    const wa = aB * (1 - 0.8 * flap) * (1 - jw) + 0.35 * jw, wp = 0.2 + flap * (2.3 - jit) + jw * (2.3 + Math.sin(time * 15) * 0.4);
+    aimArm(r.b['arm-left'], 1, wa, wp);
+    if (jw > 0.01) {
+      r.root.position.y += Math.abs(Math.sin(time * 11)) * 0.03 * jw;
+      r.b.head.rotateZ(Math.sin(time * 7) * 0.12 * jw);
+    }
+    A.kCap.position.y = A.kCapY + jw * Math.max(0, Math.sin(time * 11)) * 0.06;
+    A.kCap.rotation.x = -jw * Math.max(0, Math.sin(time * 11)) * 0.25;
     // yüz
     const F = A.kFace;
     F.mouthO.visible = ex === 'shock' || ex === 'dizzy';
     F.teeth.visible = ex === 'strain';
-    F.brows.forEach((b, i) => {
-      const sd = i ? 1 : -1;
-      b.rotation.z = (ex === 'worried' || ex === 'shock' ? 0.45 : ex === 'strain' || ex === 'focus' ? -0.4 : 0) * sd;
-      b.position.y = A.kTop * 0.5 + (ex === 'shock' ? 0.06 : ex === 'worried' ? 0.045 : 0.035);
-    });
+    faceExpr(F, ex, time, F.eyeY);
     F.sweat.forEach((s, k) => {
       s.visible = ex === 'strain' || ex === 'worried';
       const t = (time * 1.6 + k * 0.33) % 1;
