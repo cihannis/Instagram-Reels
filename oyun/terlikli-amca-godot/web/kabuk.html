@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#7cc6ee">
+<title>Terlikli Amca</title>
+<meta name="claude:search" content="Terlikli Amca (Godot sürümü): bas-tut-bırak kontrollü, fizik tabanlı sonsuz yürüme oyunu; kalın konturlu çizgi roman tarzı 3D grafikler. Basılı tutarak terlikli, bıyıklı amcanın bacağını uzatır, bırakarak adım attırırsın; çatlak, muz kabuğu, su birikintisi ve uyuyan kedilere basmadan pazara yürütürsün. Bakkal, manav, kahvehane, simitçi ve berber önünden geçerken esnaf seslenir.">
+<style>
+html,body{margin:0;height:100%;background:#2b2f3a;overflow:hidden;overscroll-behavior:none}
+body{display:flex;align-items:center;justify-content:center}
+#canvas{display:block;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;outline:none}
+#yuk{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#7cc6ee;font:800 20px system-ui,sans-serif;color:#141014;gap:14px}
+#yuk b{font:900 46px system-ui,sans-serif;color:#e63946;-webkit-text-stroke:2px #141014;transform:rotate(-4deg)}
+#cubuk{width:200px;height:16px;border:3px solid #141014;background:#fffaf0}
+#dolu{height:100%;width:0;background:#2a9d4a;transition:width .2s}
+</style>
+</head><body><canvas id="canvas" tabindex="0"></canvas>
+<div id="yuk"><b>TERLİKLİ AMCA</b><div id="cubuk"><div id="dolu"></div></div><span id="yazi">Yükleniyor…</span></div>
+<script src="index.js"></script><script src="oyun-paketi.js"></script>
+<script>
+(function(){
+  const cv = document.getElementById('canvas'), yuk = document.getElementById('yuk'), yazi = document.getElementById('yazi'), dolu = document.getElementById('dolu');
+  // dikey sütun: genişlik en çok yüksekliğin %62'si (masaüstünde de telefon oranı)
+  function boyut(){
+    const vh = window.innerHeight, vw = Math.min(window.innerWidth, Math.round(vh * 0.62)), dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.style.width = vw + 'px'; cv.style.height = vh + 'px';
+    cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
+  }
+  boyut(); window.addEventListener('resize', boyut);
+  document.addEventListener('touchmove', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  const b64 = window.OYUN_PAKETI, bin = atob(b64), buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  const engine = new Engine({ executable: 'index', canvasResizePolicy: 0, focusCanvas: true, args: ['--main-pack', 'oyun.pck'], fileSizes: { 'index.wasm': WASM_BOYUT } });
+  engine.init('index')
+    .then(() => engine.preloadFile(buf.buffer, 'oyun.pck'))
+    .then(() => engine.start({ args: ['--main-pack', 'oyun.pck'], onProgress: (c, t) => { if (t > 0) dolu.style.width = Math.round(c / t * 100) + '%'; } }))
+    .then(() => { yuk.remove(); cv.focus(); })
+    .catch(e => { yazi.textContent = 'Hata: ' + e; });
+})();
+</script></body></html>
