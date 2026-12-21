@@ -267,7 +267,7 @@ await test('dükkân önünde düşünce esnaf tepki verir ve bitiş ekranında 
   assert(s.witness && s.witness.length > 3, 'tanık adı olmalı: ' + s.witness);
 });
 
-await test('3D çizgi roman sahnesi açılır ve hatasız çizer', async page => {
+await test('3D piksel sahne açılır ve hatasız çizer', async page => {
   await page.waitForTimeout(1500);
   let r = await G(page, 'g.gl()');
   assert(r.ok, '3D açılmadı: ' + r.error);
@@ -309,20 +309,20 @@ await test('kaldırım taşları 15 m sonra da çizilir', async page => {
   assert(tile >= 3, 'kaldırım taşı görünmüyor (' + tile + '/5 nokta taş renginde)');
 });
 
-await test('oyun çizgi roman stiliyle açılır, düşüşte çizer, font yüklenir', async page => {
-  // eski stil seçimi kayıtlı olsa bile tek stil: çizgi roman
+await test('oyun piksel stiliyle açılır, düşüşte çizer, font yüklenir', async page => {
+  // eski stil seçimi kayıtlı olsa bile tek stil: piksel
   await page.evaluate(() => localStorage.setItem('terlikliAmca.stil', 'hamur'));
   await page.reload();
   await page.waitForFunction(() => !!window.__game, null, { timeout: 5000 });
-  assert(await G(page, 'g.stil()') === 'ink', 'stil ink olmalı');
+  assert(await G(page, 'g.stil()') === 'piksel', 'stil piksel olmalı');
   assert(await page.evaluate(() => localStorage.getItem('terlikliAmca.stil')) === null, 'eski stil anahtarı silinmeli');
   const gl = await G(page, 'g.gl()');
   assert(gl.ok, '3D açılmadı: ' + gl.error);
-  assert(await G(page, 'g.ink()'), 'mürekkep son işlemi (kontur) açık olmalı');
-  // Bangers yerelden yüklenir, Türkçe harfler dahil
+  assert(await G(page, 'g.ink()'), 'piksel son işlemi (kontur) açık olmalı');
+  // Pixelify Sans yerelden yüklenir, Türkçe harfler dahil
   await page.waitForFunction(() => window.__game.fonts().ok, null, { timeout: 8000 });
   const f = await G(page, 'g.fonts()');
-  assert(f.check && f.faces.length >= 2 && f.faces.every(x => x === 'loaded'), 'Bangers yüklenmedi: ' + JSON.stringify(f));
+  assert(f.check && f.faces.length >= 2 && f.faces.every(x => x === 'loaded'), 'Pixelify Sans yüklenmedi: ' + JSON.stringify(f));
   // menüde sol üstte artık stil düğmesi yok: dokunuş oyunu başlatır
   await page.touchscreen.tap(60, 35);
   assert((await G(page, 'g.state()')).mode === 'play', 'sol üst dokunuş oyunu başlatmalı');
@@ -356,6 +356,36 @@ await test('oyun çizgi roman stiliyle açılır, düşüşte çizer, font yükl
   await G(page, 'g.tick(1)'); await G(page, 'g.draw(1/60)');
   await page.touchscreen.tap(195, 420);
   assert((await G(page, 'g.state()')).mode === 'play', 'oyun sonunda dokununca yeni oyun başlamalı');
+});
+
+await test('denge: büyük adımdan hemen sonra acele adım düşürür, beklersen toparlar', async page => {
+  // acele: büyük adım, inişin hemen ardından yeni adım
+  const bigStep = async () => {
+    await startPlay(page, 11);
+    await G(page, 'g.press()');
+    for (let n = 0; n < 400 && (await G(page, 'g.state()')).reach < 1.3; n++) await G(page, 'g.tick(1/60)');
+    await G(page, 'g.release()');
+  };
+  await bigStep();
+  await G(page, 'g.tick(0.12)');
+  let s = await G(page, 'g.state()');
+  assert(s.mode === 'play' && Math.abs(s.bal.a) + Math.abs(s.bal.v) > 0.05, 'büyük adım dengeyi sarsmalı: ' + JSON.stringify(s.bal));
+  // sallanırken kollar havaya kalkar (eller omuzdan yukarıda)
+  let up = false;
+  for (let i = 0; i < 30 && !up; i++) {
+    await G(page, 'g.tick(1/60)'); await G(page, 'g.draw(1/60)');
+    const p = await G(page, 'g.pose()');
+    if (p.wobble > 0.15 && Math.max(p.handF.y, p.handB.y) > p.shoulder.y) up = true;
+  }
+  assert(up, 'büyük adımda sallanırken eller omuzdan yukarı kalkmalı');
+  await G(page, 'g.press()'); await G(page, 'g.tick(0.25)'); await G(page, 'g.release()'); await G(page, 'g.tick(1.5)');
+  s = await G(page, 'g.state()');
+  assert(s.mode !== 'play' && s.reason === 'denge', 'acele adım dengeyi kaybettirmeli: ' + s.mode + ' ' + s.reason);
+  // sabırlı: aynı büyük adım, sonra 0.6 sn bekle → düşmez
+  await bigStep();
+  await G(page, 'g.tick(0.6)');
+  s = await G(page, 'g.state()');
+  assert(s.mode === 'play' && Math.abs(s.bal.a) < 0.1, 'beklemek dengeyi toplamalı: ' + JSON.stringify(s));
 });
 
 console.log(results.join('\n'));

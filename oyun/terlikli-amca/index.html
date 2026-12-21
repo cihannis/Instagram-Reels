@@ -13,13 +13,14 @@
   canvas{position:absolute;left:0;top:0;display:block;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
   #hud{z-index:2}
   #gl{z-index:1}
-  /* Bangers — Vernon Adams, SIL Open Font License 1.1 (fonts/OFL.txt). Yerel dosya, ağdan çekilmez. */
-  @font-face{font-family:'Bangers';font-style:normal;font-weight:400;font-display:swap;
-    src:url(fonts/bangers-latin-400-normal.woff2) format('woff2');
+  /* Pixelify Sans — The Pixelify Sans Project Authors, SIL Open Font License 1.1 (fonts/PIXELIFY-OFL.txt). Yerel dosya. */
+  @font-face{font-family:'Pixelify Sans';font-style:normal;font-weight:400 700;font-display:swap;
+    src:url(fonts/pixelify-latin.woff2) format('woff2');
     unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-  @font-face{font-family:'Bangers';font-style:normal;font-weight:400;font-display:swap;
-    src:url(fonts/bangers-latin-ext-400-normal.woff2) format('woff2');
-    unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+  @font-face{font-family:'Pixelify Sans';font-style:normal;font-weight:400 700;font-display:swap;
+    src:url(fonts/pixelify-latin-ext.woff2) format('woff2');
+    unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+  #gl{image-rendering:pixelated;image-rendering:crisp-edges}
 </style>
 </head>
 <body>
@@ -42,7 +43,9 @@ const BEST_KEY = 'terlikliAmca.best', MUTE_KEY = 'terlikliAmca.mute';
 try { localStorage.removeItem('terlikliAmca.stil'); } catch (e) {}   // eski stil seçimi artık yok: tek stil çizgi roman
 const HIT_FREEZE = 0.07;      // yere çarpınca kısa kare donması (çizim sürer)
 // çizgi roman efekt yazıları
-const SFX = { crack: 'ÇAT!', banana: 'VIIIZ!', puddle: 'ŞLAP!', cat: 'PAT!', split: 'CIRRT!' };
+const SFX = { crack: 'ÇAT!', banana: 'VIIIZ!', puddle: 'ŞLAP!', cat: 'PAT!', split: 'CIRRT!', denge: 'HOOOP!' };
+// denge: her inişte gövde öne-arkaya sallanır (yay-sönüm); tek ayaktayken yay gevşer. Sınır aşılırsa düşer.
+const BAL_MAX = 0.5;
 const speedAt = d => 1.2 + 0.8 * Math.min(1, Math.max(0, d) / 300);
 
 const LINES = {
@@ -50,14 +53,16 @@ const LINES = {
   banana: 'Hoppaa!',
   puddle: 'Vay terliğim!',
   cat: 'Aman kedicik!',
-  split: 'Ayyy belim!'
+  split: 'Ayyy belim!',
+  denge: 'Dengem gitti!'
 };
 const TIPS = {
   crack: 'Kırık taşa bastın.',
   banana: 'Muz kabuğuna bastın.',
   puddle: 'Su birikintisine bastın.',
   cat: 'Uyuyan kediye bastın.',
-  split: 'Bacağını çok uzattın.'
+  split: 'Bacağını çok uzattın.',
+  denge: 'Dengeni toplamadan adım attın.'
 };
 
 // ---------- Rastgele ----------
@@ -81,7 +86,7 @@ const S = {
   bag: null,                // verlet nokta
   hazards: [], nextHX: 0, rng: null,
   reason: null, fallT: 0, rag: null,
-  best: 0, newBest: false, steps: 0, relief: 0,
+  best: 0, newBest: false, steps: 0, relief: 0, bal: { a: 0, v: 0 },
   shops: [], nextShopX: 4, shopRng: null, witness: null,
   time: 0, camX: 0, shake: 0,
   particles: [], milestone: 50, popups: [],
@@ -136,7 +141,7 @@ function reset(seed) {
   S.bag = null;
   S.hazards = []; S.nextHX = 2.6;
   S.reason = null; S.fallT = 0; S.rag = null; S.newBest = false; S.steps = 0; S.freeze = 0; S.shake = 0;
-  S.particles = []; S.popups = []; S.milestone = 50; S.overT = 0; S.relief = 0;
+  S.particles = []; S.popups = []; S.milestone = 50; S.overT = 0; S.relief = 0; S.bal = { a: 0, v: 0 };
   S.camX = 0.2;
   S.shops = []; S.nextShopX = 3.2; S.shopRng = mulberry32((seed ^ 0x5eed) >>> 0); S.witness = null;
   genHazards(front() + 20);
@@ -161,6 +166,9 @@ function land() {
   const bi = 1 - S.frontIdx;
   S.feet[bi] = x; S.frontIdx = bi;
   if (S.reach > 0.85) S.relief = 0.7;
+  // iniş sarsıntısı: büyük adımda gövde öne savrulur
+  const big = Math.max(0, S.reach - 0.55);
+  S.bal.v += 0.4 + 6.5 * big * big;
   S.reach = R0; S.holdT = 0; S.steps++;
   const h = hazardAt(x);
   if (h) { h.hit = true; fall(h.type, h); return; }
@@ -183,6 +191,13 @@ function fall(reason, h) {
   S.sfx = { text: SFX[reason], t: 0, rot: (Math.random() - 0.5) * 0.28 };
   if (reason === 'puddle') splash(h.x + h.w / 2, 18, '#7cc4f2');
   if (reason === 'cat') splash(h.x + h.w / 2, 10, '#f2a65a');
+}
+function stepBalance(dt) {
+  const one = S.holding;                         // tek ayak üstünde yay gevşek
+  const K = one ? 14 : 38, C = one ? 1.6 : 5.5;
+  S.bal.v += (-K * S.bal.a - C * S.bal.v) * dt;
+  S.bal.a += S.bal.v * dt;
+  if (Math.abs(S.bal.a) > BAL_MAX) fall('denge', null);
 }
 function gameOver() {
   S.mode = 'over'; S.overT = 0;
@@ -208,6 +223,7 @@ function step(dt) {
       S.landing.t += dt;
       if (S.landing.t >= LAND_T) land();
     }
+    if (S.mode === 'play') stepBalance(dt);
   } else if (S.mode === 'fall') {
     S.fallT += dt;
     stepRagdoll(S.rag, dt);
@@ -289,6 +305,7 @@ function poseNow() {
   // gövde
   let lean = 0.05 + (S.holding ? Math.min(0.28, S.reach * 0.17) : 0);
   if (S.holding && S.reach > 1.12) lean += Math.sin(t * 38) * 0.04;
+  lean += S.bal.a;                                    // denge salınımı
   const up = a => ({ x: Math.sin(a), y: Math.cos(a) });
   const u = up(lean);
   const neck = { x: hip.x + u.x * 0.56, y: hip.y + u.y * 0.56 };
@@ -296,11 +313,19 @@ function poseNow() {
   // kollar: salınan bacağın tersine
   const ph = S.holding ? Math.min(1, S.holdT / 0.3) : 0;
   const shoulder = { x: neck.x - u.x * 0.06, y: neck.y - u.y * 0.06 };
-  const armB = -0.15 - 0.5 * ph;  // arka kol geri
-  const armF = 0.2 + 0.35 * ph;   // ön kol (poşetli) ileri
+  let armB = -0.15 - 0.5 * ph;  // arka kol geri
+  let armF = 0.2 + 0.35 * ph;   // ön kol (poşetli) ileri
+  // dengesi bozuldukça / çok zorlanınca eller havaya kalkar ve çırpınır
+  const strainUp = S.holding ? Math.max(0, (S.reach - 1.0) / 0.4) : 0;
+  const flap = Math.min(1, Math.max(Math.abs(S.bal.a) / 0.32, strainUp * 0.8));
+  if (flap > 0) {
+    const fl = Math.sin(t * 17) * 0.35 * flap;
+    armB += (-2.5 + fl - armB) * flap;
+    armF += (2.3 - fl - armF) * flap;
+  }
   const limb = (o, a, l) => ({ x: o.x + Math.sin(a) * l, y: o.y - Math.cos(a) * l });
-  const elbowB = limb(shoulder, armB, 0.29), handB = limb(elbowB, armB + 0.35, 0.27);
-  const elbowF = limb(shoulder, armF, 0.29), handF = limb(elbowF, armF - 0.1, 0.27);
+  const elbowB = limb(shoulder, armB, 0.29), handB = limb(elbowB, armB + 0.35 * (1 - flap) - 0.5 * flap, 0.27);
+  const elbowF = limb(shoulder, armF, 0.29), handF = limb(elbowF, armF - 0.1 * (1 - flap) + 0.5 * flap, 0.27);
 
   return {
     hip, neck, head, shoulder,
@@ -308,6 +333,7 @@ function poseNow() {
     footAngF: 0, footAngB: swingAng,
     elbowF, handF, elbowB, handB,
     strain: S.holding ? Math.max(0, (S.reach - 1.0) / 0.4) : 0,
+    wobble: Math.abs(S.bal.a),
     falling: false
   };
 }
@@ -326,6 +352,10 @@ function makeRagdoll(p, reason) {
   else if (reason === 'puddle') { all(-0.4, 0.4); v('ankF', 3.2, 1.0); v('kneeF', 2, 0.8); slip = 0.4; }
   else if (reason === 'crack') { all(1.6, 0.3); v('head', 2.8, 0.2); v('neck', 2.4, 0.2); v('ankF', 0, 0); v('kneeF', 0.4, 0); }
   else if (reason === 'cat') { all(1.2, 3.4); v('ankF', 0.6, 4); v('head', 1.6, 3.6); }
+  else if (reason === 'denge') {
+    const k = S.bal.a >= 0 ? 1 : -1;                 // savrulduğu yöne düşer
+    all(1.0 * k, 0.2); v('head', 2.6 * k, 0.1); v('neck', 2.2 * k, 0.1); v('ankF', -0.6 * k, 0); v('ankB', -0.6 * k, 0);
+  }
   else { v('ankF', 1.4, 0); v('ankB', -1.4, 0); v('hip', 0, -0.8); v('head', 0.8, -0.2); }
   const sticks = [];
   const link = (a, b) => sticks.push([a, b, Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y)]);
@@ -539,6 +569,10 @@ const Sound = (() => {
       } else if (reason === 'crack') {
         for (let i = 0; i < 5; i++) noise(t + i * 0.025 + Math.random() * 0.01, 0.03, 'bandpass', 2500 + Math.random() * 2000, 1500, 2, 0.25, 0.001);
         osc(t, 0.12, 'sine', 180, 80, 0.12, 0.003);
+      } else if (reason === 'denge') {
+        // savrulma: hava hışırtısı + "hop" sesi
+        noise(t, 0.35, 'bandpass', 600, 2400, 0.8, 0.18, 0.05);
+        osc(t + 0.05, 0.18, 'triangle', 300, 520, 0.06, 0.01);
       } else {
         // split: pantolon yırtılması
         noise(t + 0.05, 0.28, 'bandpass', 1500, 4200, 3, 0.25, 0.01);
@@ -624,7 +658,9 @@ function expression(p) {
   if (p.falling) return (S.rag && S.rag.hitGround) ? 'dizzy' : 'shock';
   if (S.mode === 'menu') return ((S.time % 4.2) < 1.2) ? 'relief' : 'calm';
   if (p.strain > 0.55) return 'strain';
+  if (Math.abs(S.bal.a) > 0.3) return 'shock';
   if (S.holding) return 'focus';
+  if (Math.abs(S.bal.a) > 0.15) return 'worried';
   if (S.relief > 0) return 'relief';
   const f = front();
   if (S.mode === 'play' && S.hazards.some(h => h.x > f && h.x - f < 1.0)) return 'worried';
@@ -671,16 +707,16 @@ resize();
 
 // ---------- Çizgi roman arayüzü (2D) ----------
 const INKC = '#141014', PAPER = '#fffaf0', RED = '#e63946', YEL = '#ffd93b', NARR = '#ffe9a8', GREEN = '#2a9d4a';
-// Bangers yerel dosyadan yüklenir; yüklenene kadar sistem fontu (italik 900) yedeği kullanılır
+// Pixelify Sans (piksel yazı tipi) yerel dosyadan yüklenir; yüklenene kadar sistem fontu yedeği kullanılır
 let fontOk = false;
 try {
-  if (document.fonts && document.fonts.load) document.fonts.load('40px Bangers', 'ŞĞİÇÖÜ şğıçöü 0123456789 m!').then(f => { fontOk = f.length > 0 && document.fonts.check('40px Bangers', 'ŞĞİ'); }, () => {});
+  if (document.fonts && document.fonts.load) Promise.all(['700', '600'].map(w => document.fonts.load(w + ' 40px "Pixelify Sans"', 'ŞĞİÇÖÜ şğıçöü 0123456789 m!'))).then(f => { fontOk = f[0].length > 0 && document.fonts.check('700 40px "Pixelify Sans"', 'ŞĞİ'); }, () => {});
 } catch (e) {}
-const comicFont = size => fontOk ? `${Math.round(size)}px Bangers,${FONT}` : `italic 900 ${Math.round(size * 0.86)}px ${FONT}`;
-const bodyFont = size => `800 ${Math.round(size)}px ${FONT}`;
+const comicFont = size => fontOk ? `700 ${Math.round(size * 0.92)}px "Pixelify Sans",${FONT}` : `900 ${Math.round(size * 0.86)}px ${FONT}`;
+const bodyFont = size => fontOk ? `600 ${Math.round(size)}px "Pixelify Sans",${FONT}` : `800 ${Math.round(size)}px ${FONT}`;
 // kalın konturlu, sert gölgeli başlık/efekt yazısı
 function comic(t, x, y, size, fill = '#fff', o = {}) {
-  g.font = comicFont(size); g.textAlign = o.align || 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  g.font = comicFont(size); g.textAlign = o.align || 'center'; g.textBaseline = 'middle'; g.lineJoin = 'miter'; g.miterLimit = 2;
   const lw = o.lw !== undefined ? o.lw : Math.max(3, size * 0.16), sh = o.sh !== undefined ? o.sh : 3;
   y += size * 0.04;
   if (sh) { g.fillStyle = g.strokeStyle = o.shadow || INKC; g.lineWidth = lw; g.strokeText(t, x + sh, y + sh); g.fillText(t, x + sh, y + sh); }
@@ -736,9 +772,9 @@ function bubble(x, y, text, bg = '#fff', avoid = null) {
   by = Math.max(8, by);
   const tx = Math.max(bx + 12, Math.min(bx + w - 12, x));
   const r = Math.min(h / 2, 14);
-  const body = () => { g.beginPath(); g.roundRect ? g.roundRect(bx, by, w, h, r) : g.rect(bx, by, w, h); };
+  const body = () => { g.beginPath(); g.rect(bx, by, w, h); };   // piksel: köşeli balon
   const tl = () => { g.beginPath(); g.moveTo(tx - 7, by + h - 2); g.lineTo(x, Math.max(y, by + h + 6)); g.lineTo(tx + 7, by + h - 2); g.closePath(); };
-  g.lineJoin = 'round'; g.strokeStyle = INKC; g.lineWidth = 6;   // önce çift kalın kenar, sonra dolgular iç yarısını örter → 3 px
+  g.lineJoin = 'miter'; g.strokeStyle = INKC; g.lineWidth = 6;   // önce çift kalın kenar, sonra dolgular iç yarısını örter → 3 px
   tl(); g.stroke(); body(); g.stroke();
   g.fillStyle = bg; body(); g.fill(); tl(); g.fill();
   g.fillStyle = INKC; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -862,13 +898,13 @@ function drawMenu() {
   narr('Pazara yürüyoruz!', W / 2, H * 0.14 + fs * 1.42, 17);
   if (S.best > 0) narr('REKOR ' + Math.floor(S.best) + ' m', W / 2, H * 0.14 + fs * 1.42 + 38, 14);
   // talimat: anlatı kutusu, amcanın ayaklarının altında
-  const bw = Math.min(W - 32, 360), bh = 62, by = H * 0.835;
+  const bw = Math.min(W - 32, 360), bh = 62, by = H - 140;
   panel((W - bw) / 2, by, bw, bh, NARR, 2, 3);
   const fz = Math.min(16, W * 0.042);
   txt('Basılı tut: bacak uzar · Bırak: adım at', W / 2, by + 20, fz);
   txt('Çatlağa, muza, suya ve kediye basma!', W / 2, by + 44, fz, '#b3202c');
   const pulse = 1 + 0.04 * Math.sin(S.time * 4), bW = 190 * pulse, bH = 46 * pulse;
-  button({ x: W / 2 - bW / 2, y: H * 0.935 - bH / 2, w: bW, h: bH }, 'DOKUN, BAŞLA!', GREEN, false);
+  button({ x: W / 2 - bW / 2, y: H - 46 - bH / 2, w: bW, h: bH }, 'DOKUN, BAŞLA!', GREEN, false);
 }
 let overPress = false;
 const OVER_BTN = (cx, by, cw) => ({ x: cx + 30, y: by, w: cw - 60, h: 50 });
@@ -1035,9 +1071,9 @@ window.__game = {
   manual: (on, smooth) => { S.manual = !!on; S.snap = !!on && !smooth; },
   draw: dt => render(dt),
   legs3d: () => R3 && R3.legs ? R3.legs() : null,
-  stil: () => 'ink',
+  stil: () => 'piksel',
   glInfo: () => R3 && R3.info(),
-  fonts: () => ({ ok: fontOk, check: !!(document.fonts && document.fonts.check('40px Bangers', 'ŞĞİÇÖÜşğıçöü')), faces: document.fonts ? [...document.fonts].filter(f => f.family.replace(/["']/g, '') === 'Bangers').map(f => f.status) : [] }),
+  fonts: () => ({ ok: fontOk, check: !!(document.fonts && document.fonts.check('700 40px "Pixelify Sans"', 'ŞĞİÇÖÜşğıçöü')), faces: document.fonts ? [...document.fonts].filter(f => f.family.replace(/["']/g, '') === 'Pixelify Sans').map(f => f.status) : [] }),
   ink: () => !!(R3 && R3.inkOn()),
   setLow: () => R3 && R3.setLow(),
   sfx: () => S.sfx && { text: S.sfx.text, t: S.sfx.t },
@@ -1045,10 +1081,10 @@ window.__game = {
   tick: sec => { const n = Math.round(sec / DT); for (let i = 0; i < n; i++) { step(DT); if (lastPose) stepBag(lastPose.handF, DT); } },
   press, release,
   state: () => ({ mode: S.mode, front: front(), back: back(), reach: S.reach, holding: S.holding, dist: front(),
-                  best: S.best, reason: S.reason, paused: S.paused, witness: S.witness, speed: speedAt(front()) }),
+                  best: S.best, reason: S.reason, paused: S.paused, witness: S.witness, speed: speedAt(front()), bal: { a: S.bal.a, v: S.bal.v } }),
   sound: Sound,
   gl: () => ({ ok: !!R3, error: glError }),
-  pose: () => lastPose && JSON.parse(JSON.stringify({ ankF: lastPose.ankF, ankB: lastPose.ankB, hip: lastPose.hip, frontIdx: S.frontIdx, feet: S.feet, holding: S.holding, landing: !!S.landing })),
+  pose: () => lastPose && JSON.parse(JSON.stringify({ ankF: lastPose.ankF, ankB: lastPose.ankB, hip: lastPose.hip, shoulder: lastPose.shoulder, handF: lastPose.handF, handB: lastPose.handB, wobble: lastPose.wobble, frontIdx: S.frontIdx, feet: S.feet, holding: S.holding, landing: !!S.landing })),
   shops: () => S.shops.map(h => ({ x: h.x, w: h.w, type: h.type, state: h.state, greeted: h.greeted, said: h.said })),
   hazards: () => S.hazards.map(h => ({ x: h.x, w: h.w, type: h.type }))
 };
