@@ -24,6 +24,9 @@ ESNAF = {
                   shirt='#e8e1cf', outer='hirka', outerCol='#5a6b8a', pants='#5a5248', shoe='#3b2614', belly=1.15, hat='kasket', hatCol='#3f4a3a'),
     'kahve2': dict(skin='#d8956a', hair='bald', hairCol='#e6e2da', side=True, beard=True, mustache='pala', musCol='#ecebe6', brow='#ecebe6',
                    shirt='#d9cfb8', outer='yelek', outerCol='#6d597a', pants='#4a4440', shoe='#2a211b', belly=1.2),
+    # kovalayan teyze: çiçekli yemeni, hırka, uzun etek; ayağında çorap (terliği elinde)
+    'teyze': dict(skin='#e6ad88', hair=None, hairCol='#8a8078', brow='#6a5f58', musCol='#6a5f58', shirt='#f0e2c8', outer='hirka', outerCol='#b5476a',
+                  pants='#e9dcc6', shoe='#f1ece0', belly=1.3, scarf='#58b8b0', skirt='#3f5f8f'),
 }
 
 MATS = {}
@@ -257,6 +260,30 @@ def build(ad, P):
     empty('eye-right', Vector((-0.062, -0.158, 1.565)) - Vector((0, 0, NECK)), head)
     empty('mouth', Vector((0, -0.175, 1.42)) - Vector((0, 0, NECK)), head)
 
+    if P.get('scarf'):   # yemeni: başı saran kabuk, yüz çevresinde kıvrık kenar, çene altında düğüm, serpme çiçek
+        SC = mat('yemeni', P['scarf'], 0.85); CI = [mat('cicek%d' % k, c, 0.8) for k, c in enumerate(('#ffe08a', '#ff8fa8', '#fff6e6'))]
+        fx = lambda c: (c.x / 0.128) ** 2 + ((c.z - 1.53) / 0.142) ** 2
+        blob('scarf', [((0, 0.02, 1.565), 0.186, (1.02, 1.0, 1.08)), ((0, 0.0, 1.45), 0.16, (1.05, 0.95, 0.75)), ((0, 0.12, 1.4), 0.1, (1.1, 0.7, 1.2))], SC, head, res=0.012, ratio=0.3,
+             cut=lambda c: c.y < -0.03 and fx(c) < 1)
+        rim = []
+        for k in range(28):
+            a = k / 28 * 2 * math.pi; x, z = 0.13 * math.sin(a), 1.53 + 0.144 * math.cos(a)
+            rim.append(((x, -0.105 - 0.035 * (1 - abs(math.sin(a))), z), 0.024, (1, 1, 1)))
+        blob('scarf-rim', rim, SC, head, res=0.009, ratio=0.3)
+        for sx in (-1, 1): sphere('knot%d' % (sx > 0), (sx * 0.035, -0.135, 1.335), (0.036, 0.02, 0.02), SC, head, rot=(0, sx * 0.5, 0))
+        rr = 0.205
+        for k in range(26):
+            v = 1 - (k + 0.5) / 26 * 1.25; a = k * 2.399; h = math.sqrt(max(0, 1 - v * v))
+            q = Vector((h * math.sin(a) * rr * 0.96, h * math.cos(a) * rr * 0.93 + 0.02, 1.565 + v * rr * 0.98))
+            if q.y < -0.07 and fx(q) < 1.7: continue
+            sphere('ck%d' % k, q, (0.016, 0.016, 0.016), CI[k % 3], head, seg=8, rings=5)
+    if P.get('skirt'):
+        SK = mat('etek', P['skirt'], 0.9); SD = mat('etek-cicek', '#f2d98a', 0.85)
+        tube('skirt', (0, 0, 0.98), (0, 0, 0.3), 0.19, 0.285, SK, torso, seg=22, rings=4, cap_ends=False, bulge=0.06)
+        tube('skirt-hem', (0, 0, 0.33), (0, 0, 0.285), 0.284, 0.292, mat('etek-kenar', '#2c4468', 0.9), torso, seg=22, rings=1, cap_ends=False)
+        for k in range(30):
+            a = (k % 10 + 0.5 * (k // 10 % 2)) * math.pi / 5; z = 0.42 + 0.19 * (k // 10); t = (0.98 - z) / 0.68; rd = (0.19 + 0.095 * t) * (1 + 0.06 * math.sin(t * math.pi))
+            sphere('sd%d' % k, (rd * math.sin(a), rd * math.cos(a), z), (0.018, 0.018, 0.018), SD, torso, seg=7, rings=4)
     # kollar (±x)
     sleeve = OUT if outer in ('onluk', 'ceket', 'hirka') else SHIRT
     for arm, s in ((armL, 1), (armR, -1)):
@@ -305,6 +332,7 @@ def build(ad, P):
         bpy.ops.render.render(write_still=True)
 
 only = [a[2:] for a in ARGS if a.startswith('--') and a[2:] in ESNAF]
-for ad, P in ESNAF.items():
-    if only and ad not in only: continue
-    build(ad, P)
+if __name__ == '__main__':
+    for ad, P in ESNAF.items():
+        if only and ad not in only: continue
+        build(ad, P)

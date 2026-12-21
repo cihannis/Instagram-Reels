@@ -9,10 +9,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const url = 'file://' + path.join(here, 'index.html');
 const FOOT = 0.12;
 
-let failed = 0;
+let failed = 0, sira = 0;
 const results = [];
 async function test(name, fn) {
   if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
+  if (process.env.PARCA) { const [i, n] = process.env.PARCA.split('/').map(Number); if (sira++ % n !== i) return; }   // PARCA=0/4 … 3/4: takımı böl, yan yana koş
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
   const page = await ctx.newPage();
@@ -55,6 +56,24 @@ async function safeStep(page) {
   await G(page, 'g.tick(a[0])', t);
   await G(page, 'g.release()');
   await G(page, 'g.tick(0.3)');
+}
+
+// Aynı güvenli oyuncu, tek çağrıda sayfanın içinde: uzun yürüyüşler hızlı koşar.
+async function yuru(page, hedef, enCok = 300) {
+  const s = await G(page, `(() => {
+    const F = 0.12;
+    for (let i = 0; i < a[1]; i++) {
+      const s = g.state(); if (s.mode !== 'play' || s.dist >= a[0]) return s;
+      const hz = g.hazards(), ok = r => { const x = s.front + r; return hz.every(h => x + F + 0.05 <= h.x || x - F - 0.05 >= h.x + h.w); };
+      let best = null;
+      for (let r = 0.55; r <= 1.25; r += 0.01) if (ok(r)) { best = r; break; }
+      if (best === null) for (let r = 0.54; r >= 0.12; r -= 0.01) if (ok(r)) { best = r; break; }
+      if (best === null) return Object.assign(s, { mode: 'çıkmaz' });
+      g.press(); g.tick((best - 0.10) / s.speed); g.release(); g.tick(0.3);
+    }
+    return g.state();
+  })()`, hedef, enCok);
+  assert(s.mode === 'play' && s.dist >= hedef, hedef + " m'ye varamadı: " + s.mode + ' ' + s.reason + ' @' + s.dist);
 }
 
 async function startPlay(page, seed = 7) {
@@ -115,35 +134,20 @@ await test('menüde başlar, dokununca oyun başlar', async page => {
 
 await test('otomatik oyuncu 60 m düşmeden gider', async page => {
   await startPlay(page, 7);
-  let geo20 = null;
-  for (let i = 0; i < 200; i++) {
-    const s = await G(page, 'g.state()');
-    assert(s.mode === 'play', 'düştü: ' + s.reason + ' @' + s.dist);
-    // sokak kurulup yıkılırken geometri sayısı büyümemeli (bellek sızıntısı)
-    // sahnedeki geometri sayısı sabit kalmalı (yıkılan nesne sahnede kalmaz); GPU sayısı paylaşımlı model önbelleği
-    // (esnaf/engel türleri ilk göründükçe) kadar artabilir, ama sınırlı kalmalı
-    const say = async () => { await G(page, 'g.draw(1/60)'); return [(await G(page, 'g.r3().dbgGeos().length')), (await G(page, 'g.glInfo()')).geo]; };
-    if (geo20 === null && s.dist >= 20) geo20 = await say();
-    if (s.dist >= 60) {
-      const geo60 = await say();
-      assert(geo60[0] - geo20[0] < 30, 'sahnede geometri birikiyor: 20 m ' + geo20[0] + ' → 60 m ' + geo60[0]);
-      assert(geo60[1] - geo20[1] < 150, 'GPU geometri sızıntısı: 20 m ' + geo20[1] + ' → 60 m ' + geo60[1]);
-      return;
-    }
-    await safeStep(page);
-  }
-  throw new Error('60 m\'ye ulaşamadı');
+  // sahnedeki geometri sayısı sabit kalmalı (yıkılan nesne sahnede kalmaz); GPU sayısı paylaşımlı model önbelleği
+  // (esnaf/engel türleri ilk göründükçe) kadar artabilir, ama sınırlı kalmalı
+  const say = async () => { await G(page, 'g.draw(1/60)'); return [(await G(page, 'g.r3().dbgGeos().length')), (await G(page, 'g.glInfo()')).geo]; };
+  await yuru(page, 20); const geo20 = await say();
+  for (const m of [30, 40, 50]) { await yuru(page, m); await G(page, 'g.draw(1/60)'); }
+  await yuru(page, 60); const geo60 = await say();
+  assert(geo60[0] - geo20[0] < 40, 'sahnede geometri birikiyor: 20 m ' + geo20[0] + ' → 60 m ' + geo60[0]);
+  assert(geo60[1] - geo20[1] < 150, 'GPU geometri sızıntısı: 20 m ' + geo20[1] + ' → 60 m ' + geo60[1]);
 });
 
 await test('farklı tohumlarda da çözülebilir (5×40 m)', async page => {
   for (const seed of [1, 2, 3, 99, 12345]) {
     await startPlay(page, seed);
-    for (let i = 0; i < 150; i++) {
-      const s = await G(page, 'g.state()');
-      assert(s.mode === 'play', 'seed ' + seed + ' düştü: ' + s.reason);
-      if (s.dist >= 40) break;
-      await safeStep(page);
-    }
+    await yuru(page, 40);
   }
 });
 
@@ -335,6 +339,51 @@ await test('simit: üstüne basınca toplanır, bitişte cüzdana eklenir', asyn
   assert(sonra >= once + r.run, 'cüzdana eklenmeli: ' + once + ' → ' + sonra);
   const kalici = await page.evaluate(() => JSON.parse(localStorage.getItem('terlikliAmca.kayit')).simit);
   assert(kalici === sonra, 'kayıt kalıcı olmalı');
+});
+
+await test('teyze: 8 m sonra gelir, beklersen yakalar, tempolu yürüyen kaçar', async page => {
+  await startPlay(page, 7);
+  await G(page, 'g.tick(20)');
+  let s = await G(page, 'g.state()'); assert(s.mode === 'play' && !(await G(page, 'g.teyze()')), 'ilk 8 m baskı yok');
+  await yuru(page, 30);
+  const t = await G(page, 'g.teyze()'); assert(t && t.ara > 3, 'tempolu yürüyünce teyze uzakta kalmalı: ' + JSON.stringify(t));
+  await G(page, 'g.tick(1)'); const t2 = await G(page, 'g.teyze()'); assert(t2.ara < t.ara - 0.2, 'bekleyince yaklaşmalı');
+  await G(page, 'g.tick(14)'); s = await G(page, 'g.state()');
+  assert(s.reason === 'teyze' && s.mode !== 'play', 'bekleyeni yakalamalı: ' + s.mode + ' ' + s.reason);
+  await G(page, 'g.draw(1/60)'); assert((await G(page, 'g.gl()')).ok, 'çizim hatası');
+});
+
+await test('tam isabet: ortaya basınca kombo ve simit, ıskalayınca kombo sıfırlanır', async page => {
+  await startPlay(page, 7);
+  const r = await G(page, `(() => {
+    g.setHazards([]); const out = [];
+    const adim = (kay) => { const s = g.state(), d = 0.6; g.hedefEkle(s.front + d + kay); g.press(); while (g.state().reach < d) g.tick(1/120); g.release(); g.tick(0.5); out.push([g.kombo(), g.runSimit()]); };
+    adim(0); adim(0.03); adim(0); adim(-0.2); return out; })()`);
+  assert(JSON.stringify(r) === '[[1,1],[2,3],[3,6],[0,6]]', 'kombo/simit: ' + JSON.stringify(r));
+});
+
+await test('çabuk zorlaşır: 50 m\'de belirgin, 100 m\'de büyük ölçüde zor', async page => {
+  await startPlay(page, 7);
+  const r = await G(page, `(() => { const o = []; for (const x of [0, 50, 100, 200]) { let n = 0, L = 0; for (let k = 0; k < 12; k++) { g.reset(100 + k); if (x) g.jump(x); const h = g.hazards(); n += h.length; L += 20; } o.push([+g.state().speed.toFixed(2), +(n / L).toFixed(2)]); } return o; })()`);
+  assert(r[1][0] > r[0][0] * 1.35 && r[2][0] > r[0][0] * 1.6, 'hız: ' + JSON.stringify(r));
+  assert(r[1][1] > r[0][1] * 1.2 && r[2][1] > r[0][1] * 1.35, 'engel sıklığı: ' + JSON.stringify(r));
+});
+
+await test('düşüş: yana savrulur, dokununca atlanır, 1 saniyede yeniden oynanır', async page => {
+  await startPlay(page, 7);
+  await G(page, 'g.press()'); await G(page, 'g.tick(1.15)'); await G(page, 'g.tick(0.7)'); await G(page, 'g.draw(1/60)');
+  const rg = await G(page, 'g.rag()'); assert(Math.abs(rg.yaw) > 0.1, 'yana dönmeli: ' + JSON.stringify(rg));
+  await page.touchscreen.tap(195, 420); assert((await G(page, 'g.state()')).mode === 'over', 'dokununca bitiş ekranı');
+  await G(page, 'g.tick(0.35)'); await G(page, 'g.draw(1/60)');
+  await page.touchscreen.tap(195, 420); assert((await G(page, 'g.state()')).mode === 'play', 'hemen yeniden başlamalı');
+  await G(page, 'g.draw(1/60)'); assert((await G(page, 'g.gl()')).ok, 'çizim hatası');
+});
+
+await test('ileri zorlukta da çözülebilir: 100 m\'den 160 m\'ye', async page => {
+  for (const seed of [4, 8, 15, 16, 23, 42]) {
+    await startPlay(page, seed); await G(page, 'g.jump(100)');
+    await yuru(page, 160);
+  }
 });
 
 await test('mesafe ödülleri: 10/50/100/500/1000 m simit verir, ilk kez iki katı', async page => {

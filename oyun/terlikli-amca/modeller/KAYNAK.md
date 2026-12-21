@@ -4,9 +4,12 @@
 Bu proje için **Blender** (ücretsiz, açık kaynak) ile koddan modellendi: `araclar/amca-blender.py`. Özgün çalışma, oyunun kendi varlığıdır.
 Yeniden üretmek: `pip install bpy` → `python araclar/amca-blender.py ham.glb` → `gltf-transform weld` + `quantize` → `node araclar/modelleri-paketle.mjs`.
 
-## esnaf-*.glb (bakkal, manav, simitçi, berber, kahvedeki iki dayı)
+## esnaf-*.glb (bakkal, manav, simitçi, berber, kahvedeki iki dayı, kovalayan teyze)
 Amca ile aynı tarzda Blender ile koddan modellendi: `araclar/esnaf-blender.py` (özgün). Yeniden üretmek:
 `python araclar/esnaf-blender.py <klasör>` → her biri için `gltf-transform weld` + `simplify --ratio 0.4 --error 0.004` + `quantize`.
+
+## engel-*.glb (güvercin, plastik top, kova + paspas)
+Blender ile koddan modellendi: `araclar/engel-blender.py` (özgün). Aynı adımlar, `simplify --ratio 0.6`.
 
 ## Diğerleri
 Eşyalar **Kenney** (https://kenney.nl) paketlerinden, **CC0 1.0** (kamu malı) lisanslı: ticari kullanım serbest, isim vermek zorunlu değil.

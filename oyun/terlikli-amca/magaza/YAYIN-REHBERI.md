@@ -58,6 +58,8 @@ Terlikli Amca pazara gidiyor… ama yol tehlikelerle dolu!
 
 Ekrana basılı tut, amcanın bacağı uzasın; bırak, adımını atsın. Çok kısa adım çatlağa, çok uzun adım “cırrt!” diye pantolona gider. Muz kabuğu, su birikintisi, uyuyan kedi, ıslak zemin, çocukların topu, güvercinler… Hepsinden kaçın, en uzağa yürü!
 
+• Terliğini geri isteyen teyze peşinde: oyalanırsan yakalar!
+• Altın taşların tam ortasına bas, kombo yap, simitleri katla
 • Tek dokunuşla oynanır, fizik temelli komik düşüşler
 • Bakkal Hasan, manav Ali, simitçi, berber ve kahvedeki dayılar amcayı görünce selam verir, düşünce de güler
 • Çarşıdan sahile, sahilden pazara: yürüdükçe mahalle ve günün saati değişir, gece ışıklar yanar

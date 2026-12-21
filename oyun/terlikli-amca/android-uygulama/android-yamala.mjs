@@ -14,7 +14,8 @@ const yaz = (f, fn) => { const p = path.join(app, f); const s = fs.readFileSync(
 const ADMOB = process.env.ADMOB_UYGULAMA || 'ca-app-pub-3940256099942544~3347511713';
 yaz('src/main/AndroidManifest.xml', s => s
   .replace('android:launchMode="singleTask"', 'android:launchMode="singleTask"\n            android:screenOrientation="portrait"')
-  .replace('    </application>', '        <meta-data\n            android:name="com.google.android.gms.ads.APPLICATION_ID"\n            android:value="@string/admob_app_id" />\n    </application>'));
+  .replace('    </application>', '        <meta-data\n            android:name="com.google.android.gms.ads.APPLICATION_ID"\n            android:value="@string/admob_app_id" />\n    </application>')
+  .replace('</manifest>', '    <uses-permission android:name="android.permission.VIBRATE" />\n</manifest>'));
 yaz('src/main/res/values/strings.xml', s => s.replace('</resources>', `    <string name="admob_app_id">${ADMOB}</string>\n</resources>`));
 
 const kod = parseInt(process.env.SURUM_KODU || '1', 10), ad = process.env.SURUM || '1.0.' + kod;
