@@ -30,7 +30,7 @@ window.Sahne3D = function (opts) {
     const tx = new T.CanvasTexture(c); tx.colorSpace = T.SRGBColorSpace; scene.background = tx;
   }
   // önden 3/4 perspektif kamera: amca kameraya doğru yürür, yüzü görünür; önündeki yol ekranın altında
-  const CAM = { fov: 38, ahead: 5.5, side: 2.3, up: 2.8, lookAhead: 1.0, lookUp: 0.62, lookZ: -0.4 };
+  const CAM = { fov: 38, ahead: 6.2, side: 1.25, up: 2.9, lookAhead: 1.9, lookUp: 0.55, lookZ: -0.1 };
   const camera = new T.PerspectiveCamera(CAM.fov, 1, 0.1, 90);
   scene.add(new T.HemisphereLight(0xdcefff, 0x9a7b5a, 1.1));
   const sun = new T.DirectionalLight(0xfff0d8, 2.6);
@@ -284,7 +284,12 @@ window.Sahne3D = function (opts) {
         for (const [a, b, c, r] of [[0, 0.42, 0, 0.17], [-0.12, 0.36, 0.04, 0.12], [0.13, 0.37, -0.03, 0.12]]) P2.add(sph(r), '#5a9e4b', px + a, b, z + c);
         P2.add(sph(0.05), '#e63946', px + 0.05, 0.55, z + 0.1);
       }
-      if (d.prop < 0.8) { curCls = MID; mesh(P2.build(), vcMat, g, 0, 0, 0); curCls = BG; }
+      if (KIT.ready) {
+        if (d.prop < 0.45) kitProp('detail-light-single', 2.7, g, px, 0, z + 0.05, -Math.PI / 2);
+        else if (d.prop < 0.6) kitProp('pottedPlant', 0.95, g, px, 0, z);
+        else if (d.prop < 0.7) kitProp('detail-bench', 0.75, g, px, 0, z + 0.05);
+        else if (d.prop < 0.8) kitProp('trashcan', 0.75, g, px, 0, z);
+      } else if (d.prop < 0.8) { curCls = MID; mesh(P2.build(), vcMat, g, 0, 0, 0); curCls = BG; }
     }
     return g;
   }
@@ -447,27 +452,38 @@ window.Sahne3D = function (opts) {
     }
     // dükkân önü
     const kx = keeperX(sh) - (sh.x + w / 2);
-    if (sh.type === 'manav') {
+    if (KIT.ready) {   // dükkân önü: Kenney tezgâhları
+      if (sh.type === 'manav') kitProp('display-fruit', 1.0, g, -w * 0.22, 0, 0.62);
+      if (sh.type === 'simit') kitProp('display-bread', 1.05, g, -w * 0.25, 0, 0.62);
+      if (sh.type === 'bakkal') kitProp('display-cans', 1.1, g, -w * 0.3, 0, 0.6);
+      if (sh.type === 'berber') kitProp('pottedPlant', 0.9, g, -w * 0.38, 0, 0.6);
+    }
+    if (sh.type === 'manav' && !KIT.ready) {
       for (let k = 0; k < 2; k++) {
         const cx = -w * 0.3 + k * 0.48;
         mesh(rbox(0.42, 0.25, 0.34, 0.03), '#c69c6d', g, cx, 0.13, 0.55);
         for (let j = 0; j < 6; j++) mesh(sph(0.065), k ? '#f39c12' : '#e63946', g, cx - 0.13 + (j % 3) * 0.13, 0.3, 0.48 + Math.floor(j / 3) * 0.13);
       }
     }
-    if (sh.type === 'simit') {
+    if (sh.type === 'simit' && !KIT.ready) {
       mesh(rbox(0.6, 0.12, 0.4, 0.03), '#c9a36b', g, -w * 0.25, 0.8, 0.55);
       for (const [a, b] of [[-0.25, -0.15], [0.25, -0.15], [-0.25, 0.15], [0.25, 0.15]]) mesh(cap(0.02, 0.7), '#8b5a2b', g, -w * 0.25 + a, 0.4, 0.55 + b);
       for (let k = 0; k < 5; k++) { const t = mesh(new T.TorusGeometry(0.08, 0.03, 8, 16), '#b5651d', g, -w * 0.25 - 0.2 + k * 0.1, 0.9, 0.55); t.rotation.x = Math.PI / 2; }
     }
     if (sh.type === 'kahve') {
       const tx = -w * 0.08;
-      mesh(new T.CylinderGeometry(0.3, 0.3, 0.05, 20), '#8b5a2b', g, tx, 0.72, 0.55);
-      mesh(cap(0.03, 0.62), '#6b4226', g, tx, 0.36, 0.55);
-      mesh(rbox(0.34, 0.05, 0.24, 0.02), '#d4a373', g, tx, 0.77, 0.55);
-      tea(g, tx - 0.2, 0.75, 0.62); tea(g, tx + 0.2, 0.75, 0.48);
-      const k2 = buildKeeper('kahve', 1); k2.root.position.set(tx - 0.55, 0, 0.55); g.add(k2.root); o.keepers.push({ rig: k2, fixed: 0.9 });
+      if (KIT.ready) {
+        kitProp('tableRound', 0.72, g, tx, 0, 0.55);
+        kitProp('cup-tea', 0.1, g, tx - 0.15, 0.72, 0.6); kitProp('cup-tea', 0.1, g, tx + 0.15, 0.72, 0.5);
+      } else {
+        mesh(new T.CylinderGeometry(0.3, 0.3, 0.05, 20), '#8b5a2b', g, tx, 0.72, 0.55);
+        mesh(cap(0.03, 0.62), '#6b4226', g, tx, 0.36, 0.55);
+        mesh(rbox(0.34, 0.05, 0.24, 0.02), '#d4a373', g, tx, 0.77, 0.55);
+        tea(g, tx - 0.2, 0.75, 0.62); tea(g, tx + 0.2, 0.75, 0.48);
+      }
+      const k2 = KIT.ready ? buildKKeeper('kahve', 1) : buildKeeper('kahve', 1); k2.root.position.set(tx - 0.55, 0, 0.55); g.add(k2.root); o.keepers.push({ rig: k2, fixed: 0.9 });
     }
-    const k1 = buildKeeper(sh.type); k1.root.position.set(kx, 0, 0.55); g.add(k1.root); o.keepers.push({ rig: k1 });
+    const k1 = KIT.ready ? buildKKeeper(sh.type) : buildKeeper(sh.type); k1.root.position.set(kx, 0, 0.55); g.add(k1.root); o.keepers.push({ rig: k1 });
     return o;
   }
   function updateShops(camX, time, amcaX) {
@@ -479,7 +495,7 @@ window.Sahne3D = function (opts) {
       if (!o) { o = buildShop(sh); shopObjs.set(sh, o); }
       if (o.pole) o.pole.offset.y = (time * 0.5) % 1;
       const face = amcaX < keeperX(sh) ? -1 : 1;
-      for (const k of o.keepers) poseKeeper(k.rig, sh.state, sh.react + (k.fixed ? 0.15 : 0), k.fixed ? 0.9 : face);
+      for (const k of o.keepers) (k.rig.kit ? poseKKeeper : poseKeeper)(k.rig, sh.state, sh.react + (k.fixed ? 0.15 : 0), k.fixed ? 0.9 : face);
     }
     for (const [sh, o] of shopObjs) if (!keep.has(sh)) { disposeGroup(o.grp); shopObjs.delete(sh); }
   }
@@ -518,6 +534,10 @@ window.Sahne3D = function (opts) {
         const m = mesh(rbox(pw * 0.86, 0.06, 0.36, 0.02, 2), ['#8c806b', '#9a8c74', '#85796a'][(i + j) % 3], g, pw * (i + 0.5), 0.012, -0.43 + j * 0.43, false);
         m.rotation.set((r() - 0.5) * 0.25, (r() - 0.5) * 0.4, (r() - 0.5) * 0.25);
       }
+    } else if (h.type === 'banana' && KIT.ready) {
+      contact(g, h.w / 2, h.w * 1.1, 0.42);
+      o.peel = new T.Group(); o.peel.position.set(h.w / 2, 0.0, 0.05); g.add(o.peel);
+      kitProp('banana', h.w * 0.3, o.peel, 0, 0, 0, Math.PI / 2 + ((h.seed || 0) % 2 ? 0.3 : -0.3));   // boyu tehlike genişliği kadar
     } else if (h.type === 'banana') {
       contact(g, h.w / 2, h.w * 1.1, 0.42);
       o.peel = new T.Group(); o.peel.position.set(h.w / 2, 0.05, 0.05); g.add(o.peel);
@@ -547,6 +567,13 @@ window.Sahne3D = function (opts) {
         const rg = new T.Mesh(G('ripple', () => new T.TorusGeometry(0.1, 0.012, 6, 24)), rippleMat[k]);
         rg.rotation.x = Math.PI / 2; rg.position.set(h.w * (0.35 + k * 0.3), 0.026, (k - 0.5) * 0.3); g.add(rg); o.ripples.push(rg);
       }
+    } else if (h.type === 'cat' && KIT.ready) {
+      o.shadow = contact(g, h.w / 2, h.w * 1.1, 0.62);
+      const c = new T.Group(); c.position.set(h.w / 2, 0, 0.05); g.add(c); o.cat = c;
+      const cm = kitProp("animal-cat", 0.42, c, 0, 0, 0, 1.3);
+      const clips = KIT.g['animal-cat'].animations, idle = clips.find(a => a.name === 'idle') || clips[0];
+      if (idle) { o.mixer = new T.AnimationMixer(cm.children[0]); o.mixer.clipAction(idle).play(); o.mixer.update(Math.random()); }
+      o.sleepEyes = []; o.wakeEyes = [];
     } else if (h.type === 'cat') {
       o.shadow = contact(g, h.w / 2, h.w * 1.1, 0.62);
       const c = new T.Group(); c.position.set(h.w / 2, 0, 0.05); g.add(c); o.cat = c;
@@ -579,6 +606,7 @@ window.Sahne3D = function (opts) {
         o.peel.rotation.set(t * 9, t * 5, t * 14);
       }
       if (o.ripples) o.ripples.forEach((rg, k) => { const p = (time * 0.7 + k * 0.5) % 1; rg.scale.setScalar(0.5 + p * 2.5); rg.material.opacity = 0.7 * (1 - p); });
+      if (o.mixer) o.mixer.update(frameDt);
       if (o.cat) {
         if (h.hit) {
           const t = h.hitT;
@@ -714,6 +742,16 @@ window.Sahne3D = function (opts) {
       setBone(L.th, p.hip, knee, L.z); setBone(L.sh, knee, ank, L.z);
       L.ft.position.set(ank.x, ank.y, L.z); L.ft.rotation.z = f ? p.footAngF : p.footAngB;
     });
+    if (A.k) {
+      updateKAmca(p, ex, time);
+      A.stars.forEach((s, k) => {
+        s.visible = ex === 'dizzy';
+        const a = time * 4 + k * 2.1;
+        s.position.set(p.head.x + Math.cos(a) * 0.35, p.head.y + 0.45, Math.sin(a) * 0.35);
+        s.rotation.set(0, a, 0);
+      });
+      return;
+    }
     setBone(A.uaB, p.shoulder, p.elbowB, -0.31); setBone(A.faB, p.elbowB, p.handB, -0.31);
     setBone(A.uaF, p.shoulder, p.elbowF, 0.31); setBone(A.faF, p.elbowF, p.handF, 0.31);
     A.handF.position.set(p.handF.x, p.handF.y, 0.31); A.handB.position.set(p.handB.x, p.handB.y, -0.31);
@@ -743,6 +781,225 @@ window.Sahne3D = function (opts) {
     A.tespih.position.set(p.handB.x + Math.sin(time * 3) * 0.02, p.handB.y - 0.1, -0.33);
     A.tespih.rotation.set(0, 0, Math.sin(time * 3) * 0.3);
     A.tassel.position.set(p.handB.x + Math.sin(time * 3) * 0.04, p.handB.y - 0.21, -0.33);
+  }
+
+
+  // ---------- Kenney modelleri (CC0, modeller.js içinde gömülü) ----------
+  // Yüklenene kadar eski çizim görünür; hazır olunca amca, esnaf, muz, kedi ve sokak eşyaları modellerle değişir.
+  const KIT = { ready: false, g: {}, fit: {} };
+  let frameDt = 1 / 60;
+  function kitLoad() {
+    const src = window.MODELLER;
+    if (!src || !T.GLTFLoader) return;
+    const L = new T.GLTFLoader(); if (T.MeshoptDecoder) L.setMeshoptDecoder(T.MeshoptDecoder);
+    const names = Object.keys(src);
+    Promise.all(names.map(n => new Promise(res => {
+      try {
+        const bin = Uint8Array.from(atob(src[n]), c => c.charCodeAt(0));
+        L.parse(bin.buffer, '', g => {
+          g.scene.traverse(m => { if (m.geometry) shared.add(m.geometry); if (m.material) m.material.userData.kit = true; });
+          KIT.g[n] = g; res();
+        }, e => { console.warn('model yüklenemedi', n, e); res(); });
+      } catch (e) { console.warn('model', n, e); res(); }
+    }))).then(() => { if (KIT.g['character-male-b']) kitReady(); });
+  }
+  // kopya: iskeletli modeller kendi kemikleriyle kopyalanır
+  function kitClone(n) {
+    const g = KIT.g[n]; if (!g) return null;
+    const o = T.SkeletonUtils.clone(g.scene);
+    o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; if (m.isSkinnedMesh) m.frustumCulled = false; } });
+    return o;
+  }
+  // eşya: tabanı y=0'da, x-z ortalı, yüksekliği h metre olacak şekilde ölçeklenir
+  function kitProp(n, h, parent, x = 0, y = 0, z = 0, ry = 0) {
+    const o = kitClone(n); if (!o) return null;
+    let f = KIT.fit[n];
+    if (!f) { const b = new T.Box3().setFromObject(o), s = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3()); f = KIT.fit[n] = { sy: s.y, cx: c.x, cz: c.z, minY: b.min.y }; }
+    const k = h / f.sy, inner = new T.Group(); inner.add(o);
+    o.scale.setScalar(k); o.position.set(-f.cx * k, -f.minY * k, -f.cz * k);
+    inner.position.set(x, y, z); inner.rotation.y = ry; parent.add(inner);
+    return inner;
+  }
+  // renk değişimi: ortak palet dokusu 8×4 renk kutusu; UV'yi başka kutuya kaydır
+  function recolor(o, meshName, pairs) {
+    o.traverse(m => {
+      if (!m.isMesh || (meshName && m.name !== meshName)) return;
+      m.geometry = m.geometry.clone();
+      const uv = m.geometry.attributes.uv;
+      for (let i = 0; i < uv.count; i++) {
+        const u = uv.getX(i), v = uv.getY(i), c = Math.floor(u * 8), r = Math.floor(v * 4);
+        for (const [sc, sr, dc, dr] of pairs) if (c === sc && r === sr) { uv.setXY(i, u + (dc - sc) / 8, v + (dr - sr) / 4); break; }
+      }
+      uv.needsUpdate = true;
+    });
+  }
+  function bonesOf(o) { const b = {}; o.traverse(m => { if (m.isBone) b[m.name] = m; }); return b; }
+  // kol yönü: a = ileri salınım (0 aşağı, + ileri), phi = yana açılma (0 yanında, π/2 yatay, >π/2 havada)
+  const KV = new T.Vector3(), KQ = new T.Quaternion(), REST_L = new T.Vector3(1, 0, 0), REST_R = new T.Vector3(-1, 0, 0);
+  function aimArm(bone, side, a, phi) {
+    KV.set(side * Math.sin(phi), -Math.cos(phi) * Math.cos(a), Math.cos(phi) * Math.sin(a)).normalize();
+    KQ.setFromUnitVectors(side > 0 ? REST_L : REST_R, KV);
+    bone.quaternion.copy(KQ).multiply(bone.userData.q0);
+  }
+  function rigKenney(n, scale, colorPairs) {
+    const o = kitClone(n);
+    if (colorPairs) for (const [mn, pairs] of colorPairs) recolor(o, mn, pairs);
+    const b = bonesOf(o);
+    for (const k in b) b[k].userData.q0 = b[k].quaternion.clone();
+    o.scale.setScalar(scale);
+    const torso = b.torso.position.clone();   // kalça (gövde kemiği) modelin neresinde
+    o.position.set(-torso.x * scale, -torso.y * scale, -torso.z * scale);
+    const root = new T.Group(); root.add(o);
+    // el uçları (poşet ve tespih buraya asılır)
+    const hands = {};
+    for (const [nm, side] of [['arm-left', 1], ['arm-right', -1]]) {
+      const h = new T.Object3D(); h.position.set(side * 0.13, -0.01, 0).applyQuaternion(b[nm].userData.q0.clone().invert()); b[nm].add(h); hands[nm] = h;
+    }
+    // kafa ölçüsü (bağlama noktası: kafa kemiği)
+    const head = o.getObjectByName('head-mesh');
+    let hb = null;
+    if (head && head.computeBoundingBox) { o.updateMatrixWorld(true); head.computeBoundingBox(); hb = head.boundingBox.clone(); }
+    return { o, root, b, hands, hb, scale, headMesh: head };
+  }
+  // yüz eklentileri (kafa kemiğine bağlı): kaşlar, şaşkın ağız, dişler, ter
+  function faceKit(rig, front, eyeY, eyeX) {
+    const f = new T.Group(); rig.b.head.add(f);
+    const dk = '#2b2420', s = 1 / rig.scale;
+    const F = { grp: f, brows: [], sweat: [] };
+    for (const side of [-1, 1]) { const br = mesh(rbox(0.055, 0.012, 0.012, 0.005), dk, f, side * eyeX, eyeY + 0.035, front + 0.004, false); F.brows.push(br); }
+    F.mouthO = mesh(sph(0.022, 1, 1.25, 0.4), '#3a1414', f, 0, eyeY - 0.07, front + 0.003, false);
+    F.teeth = mesh(rbox(0.05, 0.016, 0.01, 0.004), '#ffffff', f, 0, eyeY - 0.06, front + 0.006, false);
+    for (let k = 0; k < 3; k++) F.sweat.push(mesh(sph(0.012, 0.8, 1.3, 0.8), '#8fd3ff', f, 0, 0, 0, false));
+    return F;
+  }
+  function kitReady() {
+    KIT.ready = true;
+    // amca: Kenney "mini karakter" (kel, sakallı); sakal griye, gömlek açık maviye
+    const s = 1.75;
+    const r = A.k = rigKenney('character-male-b', s, [['head-mesh', [[0, 2, 7, 3]]], ['body-mesh', [[7, 2, 1, 1], [0, 2, 3, 3]]]]);
+    r.root.rotation.y = Math.PI / 2;   // yürüme yönü +x
+    scene.add(r.root);
+    r.b['leg-left'].scale.setScalar(0.001); r.b['leg-right'].scale.setScalar(0.001);   // kısa bacaklar gizli: bacaklar oyunun kendi çizimi
+    // kafa malzemesi ayrı: zorlanınca kızarır
+    if (r.headMesh) { r.headMesh.material = r.headMesh.material.clone(); A.kHeadMat = r.headMesh.material; }
+    const hb = r.hb, hp = r.b.head.position;
+    const top = hb ? hb.max.y - (r.b.torso.position.y + hp.y) : 0.33, front = hb ? hb.max.z - (r.b.torso.position.z + hp.z) : 0.14;
+    const wid = hb ? (hb.max.x - hb.min.x) : 0.3, dep = hb ? (hb.max.z - hb.min.z) : 0.28;
+    A.kTop = top; A.kFront = front;
+    // kasket: Kenney'nin köşeli tarzında yassı şapka + siperlik
+    const capG = new T.Group(); capG.position.set(0, top - 0.035, -0.005); r.b.head.add(capG);
+    const capM = ownClay('#55585e');
+    mesh(rbox(wid * 0.66, 0.06, dep * 0.86, 0.022), capM, capG, 0, 0.02, -0.01);
+    mesh(rbox(wid * 0.6, 0.03, dep * 0.76, 0.012), capM, capG, 0, 0.055, -0.02);
+    mesh(rbox(wid * 0.56, 0.016, 0.075, 0.007), '#46484d', capG, 0, -0.002, dep * 0.43 + 0.02).rotation.x = 0.14;
+    mesh(sph(0.01), '#46484d', capG, 0, 0.072, -0.02);
+    A.kFace = faceKit(r, front, top * 0.5, wid * 0.2);
+    // eski üst gövde gizli
+    for (const m of [A.torso, A.head, A.uaF, A.faF, A.uaB, A.faB, A.handF, A.handB]) m.visible = false;
+    // bacaklar Kenney renginde (kot mavisi)
+    A.legs.forEach((L, i) => { const c = i ? '#4f74c8' : '#41609f'; L.th.material = clay(c); L.sh.material = clay(c); });
+    // file poşet: Kenney meyveleri
+    A.bag.children.slice(0, 4).forEach(m => m.visible = false);
+    kitProp('orange', 0.11, A.bag, -0.04, -0.05, 0.03); kitProp('apple', 0.11, A.bag, 0.05, -0.04, -0.02); kitProp('pear', 0.13, A.bag, 0, 0.02, 0.01); kitProp('orange', 0.1, A.bag, 0.0, -0.11, 0.0);
+    // yapılmış nesneleri yeniden kur
+    houseShops = null;
+    for (const [sh, o] of shopObjs) { disposeGroup(o.grp); shopObjs.delete(sh); }
+    for (const [h, o] of hazObjs) { disposeGroup(o.grp); hazObjs.delete(h); }
+  }
+  const KP = new T.Vector3();
+  function updateKAmca(p, ex, time) {
+    const r = A.k;
+    const ta = Math.atan2(p.neck.x - p.hip.x, p.neck.y - p.hip.y);
+    r.root.position.set(p.hip.x, p.hip.y + 0.02, 0);
+    r.b.torso.quaternion.copy(r.b.torso.userData.q0); r.b.torso.rotateX(ta);
+    const ha = Math.atan2(p.head.x - p.neck.x, p.head.y - p.neck.y);
+    r.b.head.quaternion.copy(r.b.head.userData.q0); r.b.head.rotateX(Math.max(-0.6, Math.min(0.6, ha - ta)));
+    const flap = p.flap || 0, jit = (p.flapW || 0) * 0.3 * flap;
+    const ang = h => Math.atan2(h.x - p.shoulder.x, p.shoulder.y - h.y) - ta;
+    const aF = ang(p.handF), aB = ang(p.handB);
+    // yakın kol (kameraya dönük) = arm-right; uzak = arm-left
+    aimArm(r.b['arm-right'], -1, aF * (1 - 0.8 * flap), 0.2 + flap * (2.3 + jit));
+    aimArm(r.b['arm-left'], 1, aB * (1 - 0.8 * flap), 0.2 + flap * (2.3 - jit));
+    // yüz
+    const F = A.kFace;
+    F.mouthO.visible = ex === 'shock' || ex === 'dizzy';
+    F.teeth.visible = ex === 'strain';
+    F.brows.forEach((b, i) => {
+      const sd = i ? 1 : -1;
+      b.rotation.z = (ex === 'worried' || ex === 'shock' ? 0.45 : ex === 'strain' || ex === 'focus' ? -0.4 : 0) * sd;
+      b.position.y = A.kTop * 0.5 + (ex === 'shock' ? 0.06 : ex === 'worried' ? 0.045 : 0.035);
+    });
+    F.sweat.forEach((s, k) => {
+      s.visible = ex === 'strain' || ex === 'worried';
+      const t = (time * 1.6 + k * 0.33) % 1;
+      s.position.set((k - 1) * 0.1, A.kTop * 0.8 - t * 0.15, A.kFront - 0.04);
+    });
+    if (A.kHeadMat) A.kHeadMat.color.set('#ffffff').lerp(new T.Color('#ff8f80'), ex === 'strain' ? 0.45 + 0.1 * Math.sin(time * 20) : ex === 'dizzy' ? 0.2 : 0);
+    // poşet ve tespih Kenney ellerine
+    r.hands['arm-right'].getWorldPosition(KP);
+    const b = S.bag || { x: p.handF.x, y: p.handF.y - 0.24 };
+    const bx = KP.x + (b.x - p.handF.x) * 0.6, by = KP.y + (b.y - p.handF.y) * 0.6;
+    A.bag.position.set(bx, by - 0.02, KP.z + 0.06);
+    A.bag.rotation.z = Math.max(-1, Math.min(1, Math.atan2(bx - KP.x, KP.y - by) * 0.8));
+    setBone(A.bagCord, { x: KP.x, y: KP.y }, { x: bx, y: by + 0.08 }, KP.z + 0.04);
+    r.hands['arm-left'].getWorldPosition(KP);
+    A.tespih.position.set(KP.x + Math.sin(time * 3) * 0.02, KP.y - 0.08, KP.z);
+    A.tespih.rotation.set(0, 0, Math.sin(time * 3) * 0.3);
+    A.tassel.position.set(KP.x + Math.sin(time * 3) * 0.04, KP.y - 0.19, KP.z);
+  }
+
+  // esnaf: Kenney karakteri, iskeletle pozlanır
+  const KEEPER_MODEL = { bakkal: 'character-male-e', manav: 'character-male-a', kahve: 'character-male-d', simit: 'character-male-f', berber: 'character-male-d' };
+  function buildKKeeper(type, variant = 0) {
+    const ks = 1.9;
+    const n = type === 'kahve' && variant ? 'character-male-f' : KEEPER_MODEL[type];
+    const r = rigKenney(n, ks);
+    const rig = { root: new T.Group(), type, k: r, kit: true };
+    rig.sitting = type === 'bakkal' || type === 'kahve';
+    rig.turn = new T.Group(); rig.root.add(rig.turn);
+    rig.body = new T.Group(); rig.turn.add(rig.body);
+    rig.body.add(r.root);
+    const legLen = r.b.torso.position.y * ks;
+    if (rig.sitting) {
+      kitProp('chair', 0.95, rig.turn, 0, 0, -0.12, 0);
+      rig.hipY = 0.5; r.root.position.set(0, rig.hipY, -0.05);
+      for (const nm of ['leg-left', 'leg-right']) { r.b[nm].quaternion.copy(r.b[nm].userData.q0); r.b[nm].rotateX(-Math.PI / 2); }
+      // oturunca bacak yerden kalkar: kısa bacak için ayak ucu yere değmez, sorun değil (Kenney oranı)
+    } else { rig.hipY = legLen; r.root.position.set(0, legLen, 0); }
+    const hb = r.hb, top = hb ? hb.max.y - (r.b.torso.position.y + r.b.head.position.y) : 0.33;
+    const front = hb ? hb.max.z - (r.b.torso.position.z + r.b.head.position.z) : 0.14;
+    rig.face = faceKit(r, front, top * 0.5, (hb ? hb.max.x - hb.min.x : 0.3) * 0.2);
+    rig.top = top;
+    if (type === 'berber') {
+      rig.scis = new T.Group(); r.hands['arm-right'].add(rig.scis); rig.scis.scale.setScalar(1 / ks);
+      rig.blades = [mesh(rbox(0.2, 0.025, 0.03, 0.01), clay('#9aa5b1'), rig.scis, 0.1, 0, 0), mesh(rbox(0.2, 0.025, 0.03, 0.01), clay('#9aa5b1'), rig.scis, 0.1, 0, 0)];
+    }
+    if (type === 'simit') { const sg = new T.Group(); sg.scale.setScalar(1 / ks); r.hands['arm-right'].add(sg); kitProp('donut', 0.07, sg, 0, -0.05, 0); }
+    if (type === 'kahve' && !variant) { const cg = new T.Group(); cg.scale.setScalar(1 / ks); r.hands['arm-right'].add(cg); kitProp('cup-tea', 0.09, cg, 0, -0.02, 0); }
+    return rig;
+  }
+  function poseKKeeper(rig, state, t, faceSign) {
+    const r = rig.k;
+    rig.turn.rotation.y = faceSign * 0.5;
+    rig.body.position.set(0, 0, 0); r.root.rotation.set(0, 0, 0);
+    r.b.head.quaternion.copy(r.b.head.userData.q0);
+    let aR = [0.15, 0.25], aL = [0.1, 0.25], mouth = false, brow = 0;
+    if (state === 'greet') { aR = [0.3, 2.7 + Math.sin(t * 14) * 0.35]; }
+    else if (state === 'warn') { aR = [1.4, 0.4]; aL = [1.3, 0.4]; mouth = true; brow = 0.4; }
+    else if (state === 'shock') { rig.body.position.y = Math.max(0, Math.sin(Math.min(t, 0.5) / 0.5 * Math.PI)) * 0.3; aR = [0.2, 2.8]; aL = [0.2, 2.8]; mouth = true; brow = 0.5; }
+    else if (state === 'laugh') { rig.body.position.x = Math.sin(t * 30) * 0.02; r.b.head.rotateZ(0.2 + Math.sin(t * 22) * 0.08); aR = [0.6, 0.5]; aL = [0.6, 0.5]; mouth = true; brow = -0.2; }
+    else if (state === 'clap') { const c = Math.abs(Math.sin(t * 12)); aR = [1.3, 0.35 + 0.3 * c]; aL = [1.3, 0.35 + 0.3 * c]; mouth = true; }
+    else {
+      rig.body.position.y = Math.sin(t * 2) * 0.006;
+      if (rig.type === 'berber') { aR = [1.2, 0.3]; rig.blades[0].rotation.y = 0.3 * Math.abs(Math.sin(t * 8)); rig.blades[1].rotation.y = -0.3 * Math.abs(Math.sin(t * 8)); }
+      if (rig.type === 'simit') aR = [0.9, 0.3];
+      if (rig.type === 'kahve') aR = [1.1, 0.3];
+    }
+    aimArm(r.b['arm-right'], -1, aR[0], aR[1]);
+    aimArm(r.b['arm-left'], 1, aL[0], aL[1]);
+    rig.face.mouthO.visible = mouth; rig.face.teeth.visible = false;
+    rig.face.sweat.forEach(s => s.visible = false);
+    rig.face.brows.forEach((b, i) => { b.rotation.z = brow * (i ? 1 : -1); b.position.y = rig.top * 0.5 + 0.035 + Math.max(0, brow) * 0.04; });
   }
 
   // ---------- Parçacıklar (sıçrama, toz) ----------
@@ -789,6 +1046,7 @@ window.Sahne3D = function (opts) {
   let lastSeed = -1;
   function render(v) {
     const { pose, ex, time, camX, shake, dt } = v;
+    frameDt = Math.min(0.1, dt || 1 / 60);
     autoQuality(dt);
     const sd = Math.floor(time * 8) % 7;
     if (sd !== lastSeed) { seedU.value = sd; lastSeed = sd; }
@@ -812,6 +1070,7 @@ window.Sahne3D = function (opts) {
     return [(pv.x + 1) / 2 * W, (1 - pv.y) / 2 * H];
   }
   const legs = () => A.legs.map(L => L.ft).map(m => ({ x: m.position.x, y: m.position.y, z: m.position.z }));
-  return { cam: o => { Object.assign(CAM, o || {}); resize(W, H); return CAM; }, info: () => ({ geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }), render, project, resize, isLow: () => low, setLow, inkOn: () => !!ink, legs, keeperZ: SHOP_Z + 0.55, tilesVisible: () => tiles.visible && !tiles.frustumCulled };
+  kitLoad();
+  return { dbgHaz: () => [...hazObjs].map(([h, o]) => { const b = new T.Box3().setFromObject(o.grp); return [h.type, h.x.toFixed(2), b.min.toArray().map(v => v.toFixed(2)).join(','), b.max.toArray().map(v => v.toFixed(2)).join(','), o.cat ? o.cat.children.length : '-']; }), kitReady: () => KIT.ready, cam: o => { Object.assign(CAM, o || {}); resize(W, H); return CAM; }, info: () => ({ geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }), render, project, resize, isLow: () => low, setLow, inkOn: () => !!ink, legs, keeperZ: SHOP_Z + 0.55, tilesVisible: () => tiles.visible && !tiles.frustumCulled };
 };
 })();

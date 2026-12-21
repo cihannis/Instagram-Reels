@@ -389,5 +389,15 @@ await test('denge: büyük adımdan hemen sonra acele adım düşürür, beklers
   assert(s.mode === 'play' && Math.abs(s.bal.a) < 0.1, 'beklemek dengeyi toplamalı: ' + JSON.stringify(s));
 });
 
+await test('Kenney modelleri yüklenir, amca ve tehlikeler modelle çizilir', async page => {
+  await page.waitForFunction(() => window.__game.kit(), null, { timeout: 20000 });
+  await startPlay(page, 3);
+  for (let i = 0; i < 4; i++) await safeStep(page);
+  await G(page, 'g.draw(1/60)');
+  const hz = await G(page, 'g.dbgHaz()');
+  assert(hz && hz.length > 0, 'tehlike nesnesi yok');
+  assert((await G(page, 'g.gl()')).ok, 'modellerle çizim hatası');
+});
+
 console.log(results.join('\n'));
 process.exit(failed ? 1 : 0);
