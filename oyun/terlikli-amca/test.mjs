@@ -337,6 +337,27 @@ await test('simit: üstüne basınca toplanır, bitişte cüzdana eklenir', asyn
   assert(kalici === sonra, 'kayıt kalıcı olmalı');
 });
 
+await test('mesafe ödülleri: 10/50/100/500/1000 m simit verir, ilk kez iki katı', async page => {
+  await startPlay(page, 5);
+  const r = await G(page, `(() => {
+    const out = {};
+    g.jump(9.8); g.odulKontrol(); out.ilk = g.runSimit(); out.rozet = g.rozet();
+    g.odulKontrol(); out.tekrar = g.runSimit();
+    g.jump(49.8); g.odulKontrol(); out.elli = g.runSimit();
+    g.jump(499.8); g.odulKontrol(); out.besyuz = g.runSimit();
+    g.jump(999.8); g.odulKontrol(); out.bin = g.runSimit(); out.rozet2 = g.rozet();
+    g.reset(5); g.jump(9.8); g.odulKontrol(); out.ikinci = g.runSimit();
+    return out;
+  })()`);
+  assert(r.ilk === 4 && r.rozet.join() === '10', '10 m ilk kez +4: ' + JSON.stringify(r));
+  assert(r.tekrar === 4, 'aynı oyunda tekrar verilmez');
+  assert(r.elli === 14 && r.besyuz === 114 && r.bin === 414, 'ödüller: ' + JSON.stringify(r));
+  assert(r.rozet2.join() === '10,50,500,1000', 'rozetler: ' + r.rozet2);
+  assert(r.ikinci === 2, 'sonraki oyunda normal ödül: ' + r.ikinci);
+  const k = await page.evaluate(() => JSON.parse(localStorage.getItem('terlikliAmca.kayit')).rozet);
+  assert(k.length === 4, 'rozetler kalıcı');
+});
+
 await test('kostüm: simit yetmezse alınamaz, yeterse alınır ve giyilir', async page => {
   await page.waitForFunction(() => window.__game.kit(), null, { timeout: 30000 });
   await G(page, 'g.manual(true, true)');

@@ -69,6 +69,8 @@ const TIPS = {
 };
 
 // mahalleler: her 100 m'de çarşı → sahil → pazar (görsel tarafı sahne3d.js'te aynı uzunlukla)
+// mesafe ödülleri: her oyunda geçince simit; ilk kez geçince iki katı
+const ODUL = [{ m: 10, simit: 2 }, { m: 50, simit: 5 }, { m: 100, simit: 10 }, { m: 500, simit: 50 }, { m: 1000, simit: 150 }];
 const MAH_L = 100, MAH_AD = ['ÇARŞIYA DÖNDÜN!', 'SAHİLE GELDİN!', 'PAZARA GELDİN!'];
 
 // ---------- Rastgele ----------
@@ -131,8 +133,8 @@ const KOSTUM = {
   ]
 };
 const KOSTUM_AD = { kasket: 'KASKET', yelek: 'YELEK', terlik: 'TERLİK' };
-const K = { simit: 0, sahip: { kasket: ['gri'], yelek: ['kahve'], terlik: ['deri'] }, giy: { kasket: 'gri', yelek: 'kahve', terlik: 'deri' }, gorev: null };
-try { const k = JSON.parse(localStorage.getItem(SAVE_KEY)); if (k) { K.simit = k.simit | 0; Object.assign(K.sahip, k.sahip || {}); Object.assign(K.giy, k.giy || {}); K.gorev = k.gorev || null; } } catch (e) {}
+const K = { simit: 0, sahip: { kasket: ['gri'], yelek: ['kahve'], terlik: ['deri'] }, giy: { kasket: 'gri', yelek: 'kahve', terlik: 'deri' }, gorev: null, rozet: [] };
+try { const k = JSON.parse(localStorage.getItem(SAVE_KEY)); if (k) { K.simit = k.simit | 0; Object.assign(K.sahip, k.sahip || {}); Object.assign(K.giy, k.giy || {}); K.gorev = k.gorev || null; K.rozet = Array.isArray(k.rozet) ? k.rozet : []; } } catch (e) {}
 function kaydet() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(K)); } catch (e) {} }
 const giyilen = () => ({ kasket: KOSTUM.kasket.find(x => x.id === K.giy.kasket) || KOSTUM.kasket[0], yelek: KOSTUM.yelek.find(x => x.id === K.giy.yelek) || KOSTUM.yelek[0], terlik: KOSTUM.terlik.find(x => x.id === K.giy.terlik) || KOSTUM.terlik[0] });
 // günlük görevler: tarihten tohumlanır, gece yarısı yenilenir
@@ -238,7 +240,7 @@ function reset(seed) {
   S.reason = null; S.fallT = 0; S.rag = null; S.newBest = false; S.steps = 0; S.freeze = 0; S.shake = 0;
   S.particles = []; S.popups = []; S.milestone = 50; S.overT = 0; S.relief = 0; S.bal = { a: 0, v: 0 };
   S.joy = 0; S.joyDelay = 0; S.joyType = null; S.joySay = null; S.joySayT = 0;
-  S.mahI = 0; S.devam = false; S.simitEklendi = 0; S.reklam = null;
+  S.mahI = 0; S.odulI = 0; S.devam = false; S.simitEklendi = 0; S.reklam = null;
   S.coins = []; S.coinRng = mulberry32((seed ^ 0xc01d) >>> 0); S.runSimit = 0; S.floaters = []; S.ekran = null;
   S.camX = 0.2;
   S.shops = []; S.nextShopX = 3.2; S.shopRng = mulberry32((seed ^ 0x5eed) >>> 0); S.witness = null;
@@ -280,9 +282,9 @@ function land() {
   if (kocaman) gorevIlerle('buyuk', 1);
   gorevIlerle('mesafe', Math.floor(front()));
   for (const hz of S.hazards) if (hz.type === 'cat' && !hz.gecti && !hz.hit && back() > hz.x + hz.w) { hz.gecti = true; gorevIlerle('kedi', 1); }
+  odulKontrol();
   if (front() >= S.milestone) {
-    S.popups.push({ text: S.milestone + ' m!', t: 0 });
-    Sound.ding();
+    if (!ODUL.some(o => o.m === S.milestone)) { S.popups.push({ text: S.milestone + ' m!', t: 0 }); Sound.ding(); }
     S.milestone += 50;
   }
   const mi = Math.floor(front() / MAH_L);
@@ -291,6 +293,17 @@ function land() {
   genShops(front() + 25);
 }
 
+function odulKontrol() {
+  while (S.odulI < ODUL.length && front() >= ODUL[S.odulI].m) {
+    const o = ODUL[S.odulI++], ilk = !K.rozet.includes(o.m), n = ilk ? o.simit * 2 : o.simit;
+    if (ilk) { K.rozet.push(o.m); kaydet(); }
+    S.runSimit += n;
+    S.popups.push({ text: o.m + ' m ÖDÜLÜ!', t: 0 });
+    S.popups.push({ text: (ilk ? 'İLK KEZ! ' : '') + '+' + n + ' SİMİT', t: 0, small: true, dy: 44, simit: true });
+    if (o.m >= 500) { Sound.record(); confetti(); shopsCheer(); } else Sound.gorev();
+  }
+}
+const sonrakiOdul = () => ODUL[S.odulI] || null;
 function fall(reason, h) {
   S.mode = 'fall'; S.reason = reason; S.fallT = 0;
   S.holding = false; S.landing = null;
@@ -1110,11 +1123,13 @@ function drawHud() {
     comic(Math.floor(front()) + ' m', W / 2, 56, 44, '#fff', { lw: 7 });
     cuzdan(S.runSimit);
     if (S.best > 0) narr('REKOR ' + Math.floor(S.best) + ' m', W / 2, 96, 14);
+    const so = sonrakiOdul();
+    if (so && S.mode === 'play') odulCubuk(so);
   }
   drawMute();
   for (const p of S.popups) {
     g.globalAlpha = Math.max(0, 1 - p.t / 1.4);
-    if (p.small) comic(p.text, W / 2, H * 0.3 - p.t * 20, Math.min(30, W * 0.075), YEL, { lw: 6 });
+    if (p.small) comic(p.text, W / 2, H * 0.3 + (p.dy || 0) - p.t * 20, Math.min(30, W * 0.075), YEL, { lw: 6 });
     else comic(p.text, W / 2, H * 0.24 - p.t * 30, 46, YEL, { lw: 7 });
     g.globalAlpha = 1;
   }
@@ -1127,6 +1142,18 @@ function drawHud() {
     comic('DURAKLATILDI', W / 2, H * 0.38 + 46, 36, YEL, { lw: 6 });
     txt('Devam etmek için dokun', W / 2, H * 0.38 + 92, 17);
   }
+}
+// sıradaki mesafe ödülüne ilerleme çubuğu
+function odulCubuk(o) {
+  const onceki = S.odulI > 0 ? ODUL[S.odulI - 1].m : 0, k = Math.max(0, Math.min(1, (front() - onceki) / (o.m - onceki)));
+  const w = Math.min(190, W * 0.46), x = (W - w) / 2, y = S.best > 0 ? 114 : 96, h = 12;
+  g.fillStyle = INKC; g.fillRect(x - 2, y - 2, w + 4, h + 4);
+  g.fillStyle = '#f4ead2'; g.fillRect(x, y, w, h);
+  g.fillStyle = '#f0b429'; g.fillRect(x, y, w * k, h);
+  const ilk = !K.rozet.includes(o.m);
+  simitIcon(x + w + 16, y + h / 2, 9);
+  comic('+' + (ilk ? o.simit * 2 : o.simit), x + w + 30, y + h / 2 + 1, 16, YEL, { lw: 4, sh: 0, align: 'left' });
+  comic(o.m + ' m', x - 8, y + h / 2 + 1, 15, '#fff', { lw: 4, sh: 0, align: 'right' });
 }
 // simit simgesi: susamlı halka
 function simitIcon(x, y, r) {
@@ -1449,7 +1476,7 @@ window.__game = {
     S.feet = [x, x + 0.35]; S.frontIdx = 1; S.pelvis = { x: x + 0.18, y: 0.9 }; S.camX = x + 0.2;
     S.hazards = []; S.nextHX = x + 2.6; S.coins = [];
     if (!keepShops) { S.shops = []; S.nextShopX = x + 3.2; }
-    S.milestone = Math.floor(x / 50) * 50 + 50; S.mahI = Math.floor(x / MAH_L);
+    S.milestone = Math.floor(x / 50) * 50 + 50; S.mahI = Math.floor(x / MAH_L); S.odulI = ODUL.filter(o => o.m <= x).length;
     genHazards(front() + 20); genShops(front() + 25);
   },
   manual: (on, smooth) => { S.manual = !!on; S.snap = !!on && !smooth; },
@@ -1483,7 +1510,7 @@ window.__game = {
   coins: () => S.coins.map(c => ({ x: c.x, got: c.got })),
   kayit: () => JSON.parse(JSON.stringify(K)),
   setSimit: n => { K.simit = n; kaydet(); },
-  ekran: () => S.ekran, menu: () => toMenu(), runSimit: () => S.runSimit,
+  ekran: () => S.ekran, rozet: () => K.rozet.slice(), odulKontrol: () => odulKontrol(), menu: () => toMenu(), runSimit: () => S.runSimit,
   tap: (x, y) => S.mode === 'menu' ? ekranTik(x, y) : null
 };
 
