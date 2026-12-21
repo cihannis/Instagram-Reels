@@ -87,6 +87,8 @@ window.Sahne3D = function (opts) {
   }
   const sph = (r, sx = 1, sy = 1, sz = 1) => G(`s${r}|${sx}|${sy}|${sz}`, () => { const g = new T.SphereGeometry(r, 24, 16); g.scale(sx, sy, sz); return g; });
   const cap = (r, l) => G(`c${r}|${l}`, () => new T.CapsuleGeometry(r, l, 6, 14));
+  const POSET_H = 0.30, POSET_TOP = -0.10;   // poşet boyu; ağzı tutma noktasının bu kadar altında
+  let posetBaski = null;
   // her nesne normal geçişinde kendi kontur sınıfını yazar (paylaşılan malzemenin tek uniform'u)
   const clsU = { value: 0 };
   let normMatRef = null, normPass = false;
@@ -840,15 +842,89 @@ window.Sahne3D = function (opts) {
   const starGeo = share(new T.ExtrudeGeometry(starShape, { depth: 0.025, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 1 }));
   A.stars = [0, 1, 2].map(() => mesh(starGeo, clay('#ffd93b'), scene, 0, 0, 0, false));
   curCls = FG;
-  // file poşet + tespih
-  A.bag = new T.Group(); scene.add(A.bag);
-  for (const [x, y, z] of [[-0.05, 0, 0.03], [0.05, 0.01, -0.02], [0, 0.08, 0], [0, -0.07, 0.02]]) mesh(sph(0.06), '#f39c12', A.bag, x, y, z);
-  mesh(cap(0.03, 0.35), '#5fae4d', A.bag, 0.06, 0.18, 0).rotation.z = -0.4;
-  mesh(cap(0.032, 0.08), '#f3f0e0', A.bag, 0.0, 0.03, 0).rotation.z = -0.4;
-  A.bag.add(tag(new T.Mesh(new T.SphereGeometry(0.13, 10, 8), toon('#d62828', { wireframe: true }))));
-  A.bagCord = mesh(cap(0.008, 0.2), '#d62828', scene, 0, 0, 0, false);
-  A.tespih = mesh(new T.TorusGeometry(0.08, 0.016, 6, 18), '#8e2b2b', scene);
-  A.tassel = mesh(sph(0.025), '#c99b3b', scene, 0, 0, 0, false);
+  // iki elde poşet: önde beyaz market poşeti (pırasa, ekmek), arkada siyah pazar poşeti (domates, biber)
+  A.bag = posetYap('beyaz'); scene.add(A.bag);
+  A.bag2 = posetYap('siyah'); scene.add(A.bag2);
+  A.b2 = { a: 0, v: 0, hx: null, t: null };
+
+  // poşet gövdesi: kutu ızgarası şişkin torbaya bükülür, üstü büzülür, yüzeyi kırışık; köken = tutma noktası
+  function posetGeo(seed) {
+    return G('poset' + seed, () => {
+      const g = new T.BoxGeometry(1, 1, 1, 10, 12, 6), p = g.attributes.position, v = new T.Vector3();
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i);
+        const t = v.y + 0.5, ust = v.y > 0.499;
+        let px = v.x * 2, pz = v.z * 2;
+        const m = Math.max(Math.abs(px), Math.abs(pz)), l = Math.hypot(px, pz) || 1;
+        px = px * 0.45 + px / l * m * 0.55; pz = pz * 0.45 + pz / l * m * 0.55;   // köşeleri yuvarla
+        const W = 0.27 * (1 + 0.1 * Math.sin(Math.PI * Math.min(1, t * 1.25))) * (t > 0.78 ? 1 - (t - 0.78) * 1.3 : 1);
+        const D = 0.05 + 0.12 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 0.95 + 0.08)), 0.7);
+        let y = t * POSET_H;
+        if (ust) y -= 0.05 * (1 - Math.min(1, Math.hypot(px, pz)));   // ağız içe çöker, içindekiler görünür
+        const kir = 0.006 * Math.sin(37 * v.x + 11 * v.y + seed) * Math.sin(23 * v.y + 13 * v.z + seed * 2)
+                  + 0.005 * Math.sin(48 * v.x + seed) * t;               // dikey plastik kırışıkları
+        p.setXYZ(i, px * W / 2 * (1 + kir * 4), POSET_TOP - POSET_H + y + kir * 0.6, pz * D / 2 + Math.sign(pz) * kir);
+      }
+      g.computeVertexNormals(); return g;
+    });
+  }
+  function posetSap(z) {
+    return G('posetSap' + z, () => new T.TubeGeometry(new T.CatmullRomCurve3([
+      new T.Vector3(-0.085, POSET_TOP - 0.012, z), new T.Vector3(-0.05, -0.045, z * 0.7), new T.Vector3(-0.012, 0.004, z * 0.2),
+      new T.Vector3(0.012, 0.004, -z * 0.2), new T.Vector3(0.05, -0.045, z * 0.7), new T.Vector3(0.085, POSET_TOP - 0.012, z)]), 20, 0.011, 6, false));
+  }
+  function posetYap(tur) {
+    const grp = new T.Group(), beyaz = tur === 'beyaz';
+    const duz = clay(beyaz ? '#f2f0e8' : '#2a2a2e');
+    let yuz = duz;
+    if (beyaz) {
+      if (!posetBaski) {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 256; const x = c.getContext('2d');
+        x.fillStyle = '#f2f0e8'; x.fillRect(0, 0, 256, 256);
+        x.fillStyle = '#2f6fd0'; x.fillRect(0, 150, 256, 16); x.fillRect(0, 176, 256, 6);
+        x.fillStyle = '#d0352f'; x.font = '900 34px system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('TEŞEKKÜRLER', 128, 128);
+        const tx = new T.CanvasTexture(c); tx.colorSpace = T.SRGBColorSpace;
+        posetBaski = toon('#ffffff', { map: tx, roughness: 0.45 });
+      }
+      yuz = posetBaski;
+    }
+    // malzeme sırası: +x, -x, +y, -y, +z (ön), -z (arka)
+    const govde = new T.Mesh(posetGeo(beyaz ? 1 : 2), [duz, duz, duz, duz, yuz, yuz]);
+    govde.castShadow = true; govde.receiveShadow = true; tag(govde); grp.add(govde);
+    for (const z of [0.028, -0.028]) mesh(posetSap(z), duz, grp, 0, 0, 0, false);
+    const agiz = POSET_TOP - 0.03;
+    if (beyaz) {
+      // pırasa: beyaz sap + yeşil yapraklar, poşetten eğik çıkar
+      const pr = new T.Group(); pr.position.set(0.06, agiz - 0.08, 0.01); pr.rotation.z = -0.32; grp.add(pr);
+      mesh(cap(0.026, 0.16), '#eef0dc', pr, 0, 0.02, 0);
+      mesh(cap(0.024, 0.06), '#b8d68a', pr, 0, 0.14, 0);
+      for (const [rz, l] of [[0.25, 0.2], [-0.2, 0.24], [0.05, 0.27]]) { const y = mesh(cap(0.017, l), '#4f9a3c', pr, 0, 0, 0); y.position.set(Math.sin(-rz) * l * 0.5, 0.17 + l * 0.48, 0); y.rotation.z = rz; y.scale.set(1.3, 1, 0.55); }
+      // somun ekmek: ucu dışarıda, üstünde çizikler
+      const ek = new T.Group(); ek.position.set(-0.05, agiz + 0.02, -0.01); ek.rotation.z = 0.35; grp.add(ek);
+      mesh(sph(0.058, 0.9, 1.5, 0.9), '#c47f2e', ek, 0, 0, 0);
+      for (const y of [-0.03, 0.01, 0.05]) { const c = mesh(cap(0.008, 0.05), '#f2d29a', ek, 0, y, 0.04, false); c.rotation.z = 1.2; }
+    } else {
+      for (const [x, z, r] of [[-0.05, 0.01, 0.045], [0.02, -0.02, 0.048], [0.06, 0.025, 0.04]]) {
+        mesh(sph(r, 1, 0.85, 1), '#d93a2b', grp, x, agiz + 0.01, z);
+        mesh(cap(0.006, 0.012), '#3f7a2c', grp, x, agiz + 0.01 + r * 0.85, z);
+      }
+      const bb = mesh(cap(0.024, 0.12), '#5aa83a', grp, -0.01, agiz + 0.03, 0.03); bb.rotation.z = 0.9;
+      mesh(cap(0.006, 0.02), '#3f7a2c', grp, -0.065, agiz + 0.065, 0.03).rotation.z = 0.9;
+    }
+    return grp;
+  }
+  // arka poşet: kendi sarkacı, elin yatay ivmesiyle sallanır
+  function posetSalla(hx, time) {
+    const s = A.b2, dt = s.t === null ? 0 : Math.min(0.05, Math.max(0, time - s.t));
+    s.t = time;
+    if (dt > 0) {
+      const vx = s.hx === null ? 0 : (hx - s.hx) / dt;
+      s.v += (-40 * s.a - 3.2 * s.v) * dt - (vx - (s.vx || 0)) * 2.2;
+      s.vx = vx; s.a = Math.max(-1, Math.min(1, s.a + s.v * dt));
+    }
+    s.hx = hx;
+    return s.a;
+  }
 
   const tmpV = new T.Vector3();
   function setBone(m, a, b, z) {
@@ -923,12 +999,10 @@ window.Sahne3D = function (opts) {
     });
     // poşet (sarkaç noktası S.bag)
     const b = S.bag || { x: p.handF.x, y: p.handF.y - 0.24 };
-    A.bag.position.set(b.x, b.y - 0.04, 0.42);   // bacağın (z 0.11) önünde dursun
-    A.bag.rotation.z = Math.max(-1, Math.min(1, Math.atan2(b.x - p.handF.x, p.handF.y - b.y) * 0.8));   // pırasa yere batmasın
-    setBone(A.bagCord, p.handF, { x: b.x, y: b.y + 0.08 }, 0.37);
-    A.tespih.position.set(p.handB.x + Math.sin(time * 3) * 0.02, p.handB.y - 0.1, -0.33);
-    A.tespih.rotation.set(0, 0, Math.sin(time * 3) * 0.3);
-    A.tassel.position.set(p.handB.x + Math.sin(time * 3) * 0.04, p.handB.y - 0.21, -0.33);
+    A.bag.position.set(p.handF.x, p.handF.y, 0.42);   // bacağın (z 0.11) önünde dursun
+    A.bag.rotation.z = Math.max(-1, Math.min(1, Math.atan2(b.x - p.handF.x, p.handF.y - b.y) * 0.8));
+    A.bag2.position.set(p.handB.x, p.handB.y, -0.33);
+    A.bag2.rotation.z = posetSalla(p.handB.x, time);
   }
 
 
@@ -1016,7 +1090,7 @@ window.Sahne3D = function (opts) {
     const torso = b.torso.position.clone();   // kalça (gövde kemiği) modelin neresinde
     o.position.set(-torso.x * scale, -torso.y * scale, -torso.z * scale);
     const root = new T.Group(); root.add(o);
-    // el uçları (poşet ve tespih buraya asılır)
+    // el uçları (poşetler buraya asılır)
     const hands = {};
     for (const [nm, side] of [['arm-left', 1], ['arm-right', -1]]) {
       const h = new T.Object3D(); h.position.set(side * 0.13, -0.01, 0).applyQuaternion(b[nm].userData.q0.clone().invert()); b[nm].add(h); hands[nm] = h;
@@ -1235,9 +1309,6 @@ window.Sahne3D = function (opts) {
         L.ft = partGroup(P.sl);
       });
     }
-    // file poşet: Kenney meyveleri
-    A.bag.children.slice(0, 4).forEach(m => m.visible = false);
-    kitProp('orange', 0.11, A.bag, -0.04, -0.05, 0.03); kitProp('apple', 0.11, A.bag, 0.05, -0.04, -0.02); kitProp('pear', 0.13, A.bag, 0, 0.02, 0.01); kitProp('orange', 0.1, A.bag, 0.0, -0.11, 0.0);
     // yapılmış nesneleri yeniden kur
     houseShops = null;
     for (const [sh, o] of shopObjs) { disposeGroup(o.grp); shopObjs.delete(sh); }
@@ -1258,7 +1329,7 @@ window.Sahne3D = function (opts) {
     const aF = ang(p.handF), aB = ang(p.handB);
     // yakın kol (kameraya dönük) = arm-right; uzak = arm-left
     aimArm(r.b['arm-right'], -1, aF * (1 - 0.8 * flap), 0.2 + flap * (2.3 + jit));
-    // sevinç: uzak kol (tespihli) havada sallanır, kasket zıplar, gövde hoplar
+    // sevinç: uzak kol (poşetli) havada sallanır, kasket zıplar, gövde hoplar
     A.kJoy += ((ex === "joy" ? 1 : 0) - A.kJoy) * 0.15;
     const jw = A.kJoy * (1 - flap);
     const wa = aB * (1 - 0.8 * flap) * (1 - jw) + 0.35 * jw, wp = 0.2 + flap * (2.3 - jit) + jw * (2.3 + Math.sin(time * 15) * 0.4);
@@ -1280,17 +1351,14 @@ window.Sahne3D = function (opts) {
       s.position.set((k - 1) * 0.1, A.kTop * 0.8 - t * 0.15, A.kFront - 0.04);
     });
     if (A.kHeadMat) A.kHeadMat.color.copy(A.kHeadBase).lerp(new T.Color('#ff8f80'), ex === 'strain' ? 0.45 + 0.1 * Math.sin(time * 20) : ex === 'dizzy' ? 0.2 : 0);
-    // poşet ve tespih Kenney ellerine
+    // iki poşet Kenney ellerine: önde sarkaç (S.bag), arkada kendi sarkacı
     r.hands['arm-right'].getWorldPosition(KP);
     const b = S.bag || { x: p.handF.x, y: p.handF.y - 0.24 };
-    const bx = KP.x + (b.x - p.handF.x) * 0.6, by = KP.y + (b.y - p.handF.y) * 0.6;
-    A.bag.position.set(bx, by - 0.02, KP.z + 0.06);
-    A.bag.rotation.z = Math.max(-1, Math.min(1, Math.atan2(bx - KP.x, KP.y - by) * 0.8));
-    setBone(A.bagCord, { x: KP.x, y: KP.y }, { x: bx, y: by + 0.08 }, KP.z + 0.04);
+    A.bag.position.set(KP.x, KP.y + 0.02, KP.z + 0.04);
+    A.bag.rotation.z = Math.max(-1, Math.min(1, Math.atan2(b.x - p.handF.x, p.handF.y - b.y) * 0.8));
     r.hands['arm-left'].getWorldPosition(KP);
-    A.tespih.position.set(KP.x + Math.sin(time * 3) * 0.02, KP.y - 0.08, KP.z);
-    A.tespih.rotation.set(0, 0, Math.sin(time * 3) * 0.3);
-    A.tassel.position.set(KP.x + Math.sin(time * 3) * 0.04, KP.y - 0.19, KP.z);
+    A.bag2.position.set(KP.x, KP.y + 0.02, KP.z - 0.02);
+    A.bag2.rotation.z = posetSalla(KP.x, time);
   }
 
   // esnaf: Kenney karakteri, iskeletle pozlanır
