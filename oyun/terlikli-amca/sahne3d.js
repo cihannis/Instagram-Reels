@@ -31,17 +31,19 @@ window.Sahne3D = function (opts) {
   }
   paintSky('#7cc6ee', '#cfeefa', '#fff1cf');
   // ---------- Mahalleler (her MAH_L metrede: 0 çarşı, 1 sahil, 2 pazar) ve gün saati (sabah → gece) ----------
-  const MAH_L = 100;
+  const MAH_L = 40;
   const mahalle = x => Math.floor(Math.max(0, x) / MAH_L) % 3;
   // [mesafe, gök üst, orta, alt, yarımküre gök, yer, şiddet, güneş rengi, şiddet]
   const GUN = [
     [0, '#7cc6ee', '#cfeefa', '#fff1cf', '#dcefff', '#9a7b5a', 1.1, '#fff0d8', 2.6],
-    [140, '#56aef0', '#bde4fa', '#f2f8ff', '#e8f5ff', '#9a7b5a', 1.15, '#ffffff', 2.8],
-    [260, '#5a76b8', '#f2a46e', '#ffd18a', '#ffd9b4', '#8a5a4a', 0.95, '#ffb06a', 2.3],
-    [360, '#121a3a', '#2b3566', '#5b4a7a', '#7d8cd0', '#3a3046', 0.75, '#a9bcff', 1.1]
-  ];
+    [60, '#56aef0', '#bde4fa', '#f2f8ff', '#e8f5ff', '#9a7b5a', 1.15, '#ffffff', 2.8],
+    [115, '#5a76b8', '#f2a46e', '#ffd18a', '#ffd9b4', '#8a5a4a', 0.95, '#ffb06a', 2.3],
+    [150, '#121a3a', '#2b3566', '#5b4a7a', '#7d8cd0', '#3a3046', 0.75, '#a9bcff', 1.1],
+    [205, '#121a3a', '#2b3566', '#5b4a7a', '#7d8cd0', '#3a3046', 0.75, '#a9bcff', 1.1],
+    [240, '#7cc6ee', '#cfeefa', '#fff1cf', '#dcefff', '#9a7b5a', 1.1, '#fff0d8', 2.6]   // yeni gün
+  ], GUN_L = 240;
   const gunRenk = GUN.map(k => [1, 2, 3, 4, 5, 7].map(i => new T.Color(k[i])));
-  const geceAt = x => Math.min(1, Math.max(0, (x - 270) / 80));
+  const geceAt = x => { x = Math.max(0, x) % GUN_L; return Math.min(1, Math.max(0, Math.min((x - 118) / 30, (235 - x) / 28))); };
   // önden 3/4 perspektif kamera: amca kameraya doğru yürür, yüzü görünür; önündeki yol ekranın altında
   const CAM = { fov: 36, ahead: 6.4, side: 1.35, up: 3.1, lookAhead: 0.75, lookUp: 0.72, lookZ: -0.22 };
   const camera = new T.PerspectiveCamera(CAM.fov, 1, 0.1, 90);
@@ -361,15 +363,18 @@ window.Sahne3D = function (opts) {
       if (d.m === 2 && d.prop >= 0.45) { curCls = MID; mesh(P2.build(), vcMat, g, 0, 0, 0); curCls = BG; }
       else if (KIT.ready) {
         let e = null;
-        if (d.prop < 0.45) e = kitProp('detail-light-single', 2.7, g, px, 0, z + 0.05, -Math.PI / 2);
+        if (d.prop < 0.45) { e = kitProp('sokak-direk', 2.7, g, px, 0, z + 0.05); fenerIsik(e); }
         else if (d.prop < 0.6) e = kitProp('pottedPlant', 0.95, g, px, 0, z);
-        else if (d.prop < 0.7) e = kitProp('detail-bench', 0.75, g, px, 0, z + 0.05);
-        else if (d.prop < 0.8) e = kitProp('trashcan', 0.75, g, px, 0, z);
+        else if (d.prop < 0.7) e = kitProp('sokak-bank', 0.88, g, px, 0, z + 0.05);
+        else if (d.prop < 0.8) e = kitProp('sokak-cop', 0.78, g, px, 0, z);
         if (e) { g.userData.esya = { o: e, x: g.position.x + px, t: 9 }; const ks = d.prop >= 0.6 && d.prop < 0.7 ? 1.1 : 0.55; golge(g, px, z, ks, 0.5); }
       } else if (d.prop < 0.8) { curCls = MID; mesh(P2.build(), vcMat, g, 0, 0, 0); curCls = BG; }
     }
     return g;
   }
+  // fenerin camı: bütün direkler aynı malzemeyi paylaşır, akşam olunca yanar
+  let fenerM = null;
+  function fenerIsik(e) { if (e) e.traverse(m => { if (m.isMesh && m.material.name === 'cam') { if (!fenerM) { fenerM = m.material; fenerM.emissive = new T.Color('#ffcf6a'); } fenerM.emissiveIntensity = 0.15 + 1.5 * geceAt(S.camX || 0); } }); }
   // yumuşak temas gölgesi (kenarı eriyen doku)
   let golgeM = null; const golgeG = share(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
   function golge(p, x, z, w, d) {
@@ -614,7 +619,8 @@ window.Sahne3D = function (opts) {
   const contactMat = new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false });
   const contactGeo = share(new T.CircleGeometry(0.5, 28).rotateX(-Math.PI / 2));
   function contact(g, x, w, d) { const m = new T.Mesh(contactGeo, contactMat); m.scale.set(w, 1, d); m.position.set(x, 0.004, 0.05); m.renderOrder = -1; g.add(m); return m; }
-  const puddleMat = toon('#2a6fc0', { roughness: 0.08, envMap: cevre, envMapIntensity: 0.9 }), rippleMat = [0, 1].map(() => new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }));
+  const puddleMat = toon('#466f84', { roughness: 0.04, metalness: 0.35, envMap: cevre, envMapIntensity: 1.5 }), islakTasMat = new T.MeshBasicMaterial({ color: 0x2f3b42, transparent: true, opacity: 0.42, depthWrite: false }), rippleMat = [0, 1].map(() => new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }));
+  const suIsikMat = new T.MeshBasicMaterial({ color: 0xe8f7ff, transparent: true, opacity: 0.55, depthWrite: false });
   function buildHazard(h) {
     curCls = FGF;
     const g = new T.Group(); g.position.set(h.x, 0, 0); scene.add(g);
@@ -655,7 +661,10 @@ window.Sahne3D = function (opts) {
         ge.rotateX(Math.PI / 2); return ge;
       };
       const pm = mesh(blob(h.w, 1.15, 0.02), puddleMat, g, h.w / 2, 0.022, 0, false); pm.userData.ownGeo = true;
-      const rm = mesh(blob(h.w * 1.04, 1.2, 0.016), clay('#1d4f80'), g, h.w / 2, 0.014, 0, false); rm.userData.ownGeo = true;
+      const rm = mesh(blob(h.w * 1.22, 1.32, 0.004), islakTasMat, g, h.w / 2, 0.008, 0, false); rm.userData.ownGeo = true; rm.receiveShadow = false;   // çevresi ıslak koyu taş
+      for (let k = 0; k < 2; k++) {   // gök parıltısı: yamuk açık şerit
+        const pr = mesh(G('suIsilti', () => new T.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2)), suIsikMat, g, h.w * (0.4 + k * 0.18), 0.0245, -0.16 + k * 0.26, false); pr.scale.set(h.w * (0.16 - k * 0.07), 1, 0.3 - k * 0.14); pr.rotation.y = 0.35; pr.receiveShadow = false;
+      }
       o.ripples = [];
       for (let k = 0; k < 2; k++) {
         const rg = new T.Mesh(G('ripple', () => new T.TorusGeometry(0.1, 0.012, 6, 24)), rippleMat[k]);
@@ -664,10 +673,9 @@ window.Sahne3D = function (opts) {
     } else if (h.type === 'cat' && KIT.ready) {
       o.shadow = contact(g, h.w / 2, h.w * 1.1, 0.62);
       const c = new T.Group(); c.position.set(h.w / 2, 0, 0.05); g.add(c); o.cat = c;
-      const cm = kitProp("animal-cat", 0.42, c, 0, 0, 0, 1.3);
-      const clips = KIT.g['animal-cat'].animations, idle = clips.find(a => a.name === 'idle') || clips[0];
-      if (idle) { o.mixer = new T.AnimationMixer(cm.children[0]); o.mixer.clipAction(idle).play(); o.mixer.update(Math.random()); }
-      o.sleepEyes = []; o.wakeEyes = [];
+      const cm = kitClone('engel-kedi'); c.add(cm); cm.rotation.y = -0.35 + r() * 0.5; const q = n => cm.getObjectByName(n);
+      o.sleepEyes = [q('goz-kapali')]; o.wakeEyes = [q('goz-acik')]; o.wakeEyes[0].visible = false;
+      o.kediB = { kafa: q('kafa'), kuyruk: q('kuyruk'), ky: q('kafa').position.y };
     } else if (h.type === 'cat') {
       o.shadow = contact(g, h.w / 2, h.w * 1.1, 0.62);
       const c = new T.Group(); c.position.set(h.w / 2, 0, 0.05); g.add(c); o.cat = c;
@@ -794,7 +802,6 @@ window.Sahne3D = function (opts) {
         o.peel.rotation.set(t * 9, t * 5, t * 14);
       }
       if (o.ripples) o.ripples.forEach((rg, k) => { const p = (time * 0.7 + k * 0.5) % 1; rg.scale.setScalar(0.5 + p * 2.5); rg.material.opacity = 0.7 * (1 - p); });
-      if (o.mixer) o.mixer.update(frameDt);
       if (o.ball) {
         if (h.hit) { const t = h.hitT; o.ball.position.set(h.w / 2 + t * 4, 0.13 + Math.abs(Math.sin(t * 6)) * 0.7 * Math.max(0, 1 - t), 0.05 - t * 0.8); o.ball.rotation.z = -t * 20; o.shadow.visible = false; }
         else { o.ball.position.x = h.w / 2 + Math.sin(time * 1.3 + h.x) * 0.02; o.ball.rotation.z = -Math.sin(time * 1.3 + h.x) * 0.15; }
@@ -814,11 +821,15 @@ window.Sahne3D = function (opts) {
         if (h.hit) {
           const t = h.hitT;
           o.cat.position.set(h.w / 2 + t * 3.5, Math.max(0, 3 * t - 4.9 * t * t), 0.05);
-          o.cat.rotation.z = Math.min(0.6, t * 2);
+          o.cat.rotation.z = Math.min(0.6, t * 2); if (o.kediB) { o.kediB.kafa.rotation.z = 0.35; o.kediB.kuyruk.rotation.z = -Math.min(1.1, t * 6); }
           o.shadow.visible = false;
           o.sleepEyes.forEach(e => e.visible = false); o.wakeEyes.forEach(e => e.visible = true);
         } else {
           o.cat.scale.y = 1 + Math.sin(time * 2) * 0.03;
+          if (o.kediB) {   // uykusunda kuyruğunu oynatır; amca yaklaşınca tek kulağı kalkar gibi başını kıpırdatır
+            const yakin = playing && d > 0 && d < 0.9 ? 1 : 0;
+            o.kediB.kafa.rotation.z = Math.sin(time * 2 - 0.6) * 0.03 + yakin * 0.08 * Math.max(0, Math.sin(time * 5)); o.kediB.kuyruk.rotation.y = Math.sin(time * 1.1) * 0.06;
+          }
         }
       }
     }
@@ -1671,7 +1682,7 @@ window.Sahne3D = function (opts) {
   const gc6 = [0, 1, 2, 3, 4, 5].map(() => new T.Color());
   const hx = c => '#' + c.getHexString();
   function updateGun(x) {
-    x = Math.max(0, x); const key = Math.round(x / 2); if (key === gunKey) return; gunKey = key;
+    x = Math.max(0, x) % GUN_L; const key = Math.round(x / 2); if (key === gunKey) return; gunKey = key;
     let i = 0; while (i < GUN.length - 2 && x > GUN[i + 1][0]) i++;
     const a = GUN[i], b = GUN[i + 1], t = Math.min(1, Math.max(0, (x - a[0]) / (b[0] - a[0])));
     for (let j = 0; j < 6; j++) gc6[j].lerpColors(gunRenk[i][j], gunRenk[i + 1][j], t);
@@ -1681,7 +1692,7 @@ window.Sahne3D = function (opts) {
     const g = geceAt(x);
     rim.intensity = 0.55 + 0.5 * g;
     vcMatSky.color.setScalar(1 - 0.55 * g);
-    litMat.color.setScalar(0.85 + 0.5 * g);
+    litMat.color.setScalar(0.85 + 0.5 * g); if (fenerM) fenerM.emissiveIntensity = 0.15 + 1.5 * g;
   }
 
   let lastSeed = -1;
@@ -1708,7 +1719,8 @@ window.Sahne3D = function (opts) {
     // düşüşte kamera yaklaşır; bitiş ekranı açılınca öyle kalır
     dusK += ((S.mode === 'fall' || S.mode === 'over' ? 1 : 0) - dusK) * Math.min(1, (dt || 1 / 60) * 6);
     const M = { ahead: 4.6 + 0.9 * ekranK, up: 1.3 + 0.3 * ekranK, side: 0.6, lookAhead: 0.1, lookUp: 1.3 - 1.0 * ekranK, lookZ: 0, fov: 34 };
-    const D = { ahead: 5.1, up: 2.4, side: 1.9, lookAhead: 0.1, lookUp: 0.75, lookZ: -0.25, fov: 36 };
+    const yk = S.mode === 'fall' || S.mode === 'over' ? Math.max(0, pose.hip.y - 0.75) * 0.62 : 0; izleY += (yk - izleY) * Math.min(1, (dt || 1 / 60) * 9);
+    const D = { ahead: 5.1 + izleY * 0.8, up: 2.4, side: 1.9, lookAhead: 0.1, lookUp: 0.75 + izleY, lookZ: -0.25, fov: 36 };
     const c = {}; for (const k in M) { c[k] = CAM[k] + (D[k] - CAM[k]) * dusK; c[k] += (M[k] - c[k]) * menuK; }
     const fv = W / H < 0.75 ? c.fov + (0.75 - W / H) * 40 : c.fov;
     if (Math.abs(fv - camera.fov) > 0.01) { camera.fov = fv; camera.updateProjectionMatrix(); }
@@ -1717,7 +1729,7 @@ window.Sahne3D = function (opts) {
     sun.position.set(camX + 5, 9, 5); sun.target.position.set(camX + 0.5, 0, -0.5);
     if (ink) ink.render(); else renderer.render(scene, camera);
   }
-  let menuK = 1, ekranK = 0, dusK = 0;
+  let menuK = 1, ekranK = 0, dusK = 0, izleY = 0;
   const pv = new T.Vector3();
   function project(x, y, z = 0) {
     pv.set(x, y, z).project(camera);

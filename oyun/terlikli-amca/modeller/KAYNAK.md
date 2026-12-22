@@ -11,16 +11,18 @@ Amca ile aynı tarzda Blender ile koddan modellendi: `araclar/esnaf-blender.py` 
 ## engel-*.glb (güvercin, plastik top, kova + paspas)
 Blender ile koddan modellendi: `araclar/engel-blender.py` (özgün). Aynı adımlar, `simplify --ratio 0.6`.
 
+## sokak-*.glb (fener direği, bank, çöp kutusu) ve engel-kedi.glb (uyuyan sarman)
+Blender ile koddan modellendi: `araclar/sokak-blender.py` (özgün). Aynı adımlar, `simplify --ratio 0.6 --error 0.003`.
+
 ## Diğerleri
 Eşyalar **Kenney** (https://kenney.nl) paketlerinden, **CC0 1.0** (kamu malı) lisanslı: ticari kullanım serbest, isim vermek zorunlu değil.
 GLB biçimine çevrilmiş kopyalar: https://huggingface.co/datasets/codepawl/kenney-glb (`objects/` katmanı).
 
 | Dosya | Kenney paketi |
 |---|---|
-| animal-cat | Cube Pets |
 | banana, apple, orange, pear, donut, cup-tea | Food Kit |
-| stoolBar, chair, tableRound, pottedPlant, plantSmall1, trashcan | Furniture Kit |
+| stoolBar, chair, tableRound, pottedPlant, plantSmall1 | Furniture Kit |
 | display-fruit, display-bread, display-cans, display-flowers | Mini Shop |
-| detail-light-single, detail-bench, tree-small | Retro Urban Kit |
+| tree-small | Retro Urban Kit |
 
 Teşekkürler Kenney!

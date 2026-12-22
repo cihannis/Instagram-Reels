@@ -365,13 +365,13 @@ await test('tam isabet: ortaya basınca kombo ve simit, ıskalayınca kombo sıf
 await test('çabuk zorlaşır: 50 m\'de belirgin, 100 m\'de büyük ölçüde zor', async page => {
   await startPlay(page, 7);
   const r = await G(page, `(() => { const o = []; for (const x of [0, 50, 100, 200]) { let n = 0, L = 0; for (let k = 0; k < 12; k++) { g.reset(100 + k); if (x) g.jump(x); const h = g.hazards(); n += h.length; L += 20; } o.push([+g.state().speed.toFixed(2), +(n / L).toFixed(2)]); } return o; })()`);
-  assert(r[1][0] > r[0][0] * 1.35 && r[2][0] > r[0][0] * 1.6, 'hız: ' + JSON.stringify(r));
+  assert(r[1][0] > r[0][0] * 1.3 && r[2][0] > r[0][0] * 1.4, 'hız: ' + JSON.stringify(r));
   assert(r[1][1] > r[0][1] * 1.2 && r[2][1] > r[0][1] * 1.35, 'engel sıklığı: ' + JSON.stringify(r));
 });
 
 await test('düşüş: yana savrulur, dokununca atlanır, 1 saniyede yeniden oynanır', async page => {
   await startPlay(page, 7);
-  await G(page, 'g.press()'); await G(page, 'g.tick(1.15)'); await G(page, 'g.tick(0.7)'); await G(page, 'g.draw(1/60)');
+  await G(page, 'g.press()'); await G(page, 'g.tick(1.55)'); await G(page, 'g.tick(0.7)'); await G(page, 'g.draw(1/60)');
   const rg = await G(page, 'g.rag()'); assert(Math.abs(rg.yaw) > 0.1, 'yana dönmeli: ' + JSON.stringify(rg));
   await page.touchscreen.tap(195, 420); assert((await G(page, 'g.state()')).mode === 'over', 'dokununca bitiş ekranı');
   await G(page, 'g.tick(0.35)'); await G(page, 'g.draw(1/60)');
@@ -537,7 +537,7 @@ await test('oyun modern 3D stille açılır, düşüşte çizer, font yüklenir'
   }, [png.toString('base64'), hx, hy]);
   assert(navy > 300, 'amcanın pantolonu görünmüyor (' + navy + ' pantolon pikseli)');
   // split → düşüş: efekt yazısı + bağırma balonu çizilir
-  await G(page, 'g.press()'); await G(page, 'g.tick(1.2)');
+  await G(page, 'g.press()'); await G(page, 'g.tick(1.6)');
   await G(page, 'g.draw(1/60)');
   assert((await G(page, 'g.state()')).mode === 'fall', 'düşmeliydi');
   const sfx = await G(page, 'g.sfx()');
@@ -591,6 +591,67 @@ await test('Kenney modelleri yüklenir, amca ve tehlikeler modelle çizilir', as
   const hz = await G(page, 'g.dbgHaz()');
   assert(hz && hz.length > 0, 'tehlike nesnesi yok');
   assert((await G(page, 'g.gl()')).ok, 'modellerle çizim hatası');
+});
+
+await test('erken dokunuş kaybolmaz: ayak inerken basılan adım inince başlar', async page => {
+  for (const ms of [20, 50, 80, 95]) {
+    await startPlay(page, 5);
+    const r = await G(page, `(() => { g.setHazards([]); g.press(); g.tick(.3); g.release(); g.tick(a[0] / 1000); g.press(); g.tick(.3); return g.state(); })()`, ms);
+    assert(r.holding && Math.abs(r.reach - (0.1 + r.speed * 0.3)) < 0.03, ms + ' ms: ' + r.holding + ' ' + r.reach);
+  }
+  await startPlay(page, 5);   // inmeden bırakılan kısa dokunuş da küçük bir adım olur
+  const k = await G(page, `(() => { g.setHazards([]); g.press(); g.tick(.3); g.release(); g.tick(.02); g.press(); g.tick(.06); g.release(); const x = g.state().front; g.tick(.4); return [x, g.state().front, g.state().holding]; })()`);
+  assert(k[1] - k[0] > 0.5 && !k[2], 'kısa dokunuş: ' + k);
+});
+
+await test('bacak sınırda bir an titrer, bırakınca düşmez', async page => {
+  await startPlay(page, 5);
+  const s = await G(page, `(() => { g.setHazards([]); g.press(); while (g.state().reach < 1.399) g.tick(1/120); g.tick(.3); const ara = g.state().mode; g.release(); g.tick(1); return [ara, g.state().mode]; })()`);
+  assert(s.join() === 'play,play', 'pay yok: ' + s);
+});
+
+await test('duraklatma düğmesi, menüye dönüş ve geri tuşu', async page => {
+  await startPlay(page, 5); await G(page, 'g.setSimit(10)');
+  const orta = b => [b.x + b.w / 2, b.y + b.h / 2];
+  await G(page, 'g.draw(1/60)'); await page.touchscreen.tap(...orta(await G(page, 'g.durBtn()')));
+  let s = await G(page, 'g.state()'); assert(s.paused && !s.holding, 'duraklamalı');
+  await page.touchscreen.tap(...orta(await G(page, 'g.durDevam()'))); assert(!(await G(page, 'g.state()')).paused, 'devam etmeli');
+  await yuru(page, 12); const run = await G(page, 'g.runSimit()'); assert(run > 0, 'simit toplanmalı');
+  await G(page, 'g.geri()'); assert((await G(page, 'g.state()')).paused, 'geri tuşu duraklatmalı');
+  await page.touchscreen.tap(...orta(await G(page, 'g.durMenu()')));
+  s = await G(page, 'g.state()'); assert(s.mode === 'menu' && s.best >= 12, 'menüye dönmeli, rekor kalmalı: ' + s.mode + ' ' + s.best);
+  assert((await G(page, 'g.kayit()')).simit >= 10 + run, 'yarıda bırakılan oyunun simidi yanmamalı');
+});
+
+await test('öğretici ilk oyunda çıkar, 15 m sonra biter ve kaydedilir', async page => {
+  await startPlay(page, 5);
+  assert(/basılı tut/i.test(await G(page, 'g.ders()')), 'ilk cümle');
+  await G(page, 'g.setHazards([{ x: 1.0, w: 0.4, type: "banana" }])'); await G(page, 'g.press()'); await G(page, 'g.tick(0.55)');
+  assert(/kırmızı/.test(await G(page, 'g.ders()')), 'tehlikede uyarmalı: ' + await G(page, 'g.ders()'));
+  await G(page, 'g.draw(1/60)'); assert((await G(page, 'g.gl()')).ok, 'çizim');
+  await G(page, 'g.reset(7)'); await yuru(page, 15.2); assert(await G(page, 'g.ders()') === null, 'bitmeli');
+  assert((await G(page, 'g.kayit()')).ders === true, 'kaydedilmeli');
+});
+
+await test('düşüşte amca kadrajda kalır, yazılar birbirini kapatmaz', async page => {
+  await page.waitForFunction(() => window.__game.kit(), null, { timeout: 30000 });
+  await G(page, 'g.manual(true, true)');
+  for (const t of ['cat', 'crack', 'guvercin']) {
+    const r = await G(page, `(() => {
+      const F = () => { g.tick(1/30); g.draw(1/30); }; g.reset(9); g.jump(40); for (let i = 0; i < 12; i++) F();
+      const x = g.state().front; g.setHazards([{ x: x + .4, w: .6, type: a[0] }]); g.press(); while (g.state().holding && g.state().reach < .7) F(); g.release();
+      let ust = 1e9, cak = '', n = 0; while (g.state().mode === 'play' && n++ < 60) F();
+      while (g.state().mode === 'fall' && n++ < 200) { F(); const d = g.dolu(); ust = Math.min(ust, d[0].y0);
+        for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++) if (d[i].x0 < d[j].x1 - 3 && d[i].x1 > d[j].x0 + 3 && d[i].y0 < d[j].y1 - 3 && d[i].y1 > d[j].y0 + 3) cak = i + '-' + j + ' @' + n; }
+      return { ust, cak, rag: g.state().mode }; })()`, t);
+    assert(r.ust > 0, t + ': baş ekrandan taştı ' + r.ust.toFixed(0));
+    assert(!r.cak, t + ': kutular çakıştı ' + r.cak);
+  }
+});
+
+await test('müzik: duyulur, kırpılmaz', async page => {
+  const r = await page.evaluate(async () => { const o = await window.__game.sound.olc(12); return [o.tepe, o.rms]; });
+  assert(r[1] > 0.02 && r[0] < 0.95, 'düzey: ' + r);
 });
 
 console.log(results.join('\n'));
